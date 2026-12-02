@@ -3617,7 +3617,7 @@ function mostrarParqueVehicular() {
             <!-- Body Content Section: grafica + table -->
             <div class="modal-body relative z-10 p-6 md:p-8 flex-grow overflow-y-auto custom-scrollbar space-y-6" style="background-color: rgba(255, 255, 255, 0.45);">
                 <!-- Sección de Gráfica de Supervisiones (solo Total Nacional) -->
-                <section id="supervisionGraficaSection" class="hidden relative bg-white border border-gray-200 rounded-[1.5rem] shadow-sm p-5 flex flex-col gap-4">
+                <section id="supervisionGraficaSection" data-api-url="{% url 'api_grafica_datos' %}" class="hidden relative bg-white border border-gray-200 rounded-[1.5rem] shadow-sm p-5 flex flex-col gap-4">
                     <!-- Encabezado de la sección -->
                     <div class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 pb-3">
                         <div class="min-w-0">

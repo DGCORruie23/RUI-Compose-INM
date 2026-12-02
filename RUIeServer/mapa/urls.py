@@ -59,4 +59,5 @@ urlpatterns = [
     path('guardar-punto-internacion', views.guardar_punto_internacion, name="guardar_punto_internacion"),
     path('eliminar-punto-internacion/<int:punto_id>', views.eliminar_punto_internacion, name="eliminar_punto_internacion"),
     path('api/get-punto-internacion/<int:punto_id>', views.api_get_punto_internacion, name="api_get_punto_internacion"),
+    path('api/grafica-datos', views.api_grafica_datos, name="api_grafica_datos"),
 ]

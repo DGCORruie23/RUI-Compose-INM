@@ -5328,3 +5328,23 @@ def mapa_ubicaciones_geojson(request):
 
     return JsonResponse({"type": "FeatureCollection", "features": features})
 
+
+@login_required
+def api_grafica_datos(request):
+    """Proxy hacia el endpoint interno de datos de la gráfica de supervisiones."""
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+    try:
+        api_res = requests.get(
+            'https://172.16.16.167/api/grafica-datos/',
+            verify=False,
+            timeout=10,
+        )
+        api_res.raise_for_status()
+        return JsonResponse(api_res.json(), safe=False)
+    except requests.RequestException as exc:
+        return JsonResponse(
+            {'error': f'No se pudo consultar el servicio de supervisiones: {exc}'},
+            status=502,
+        )
+
+

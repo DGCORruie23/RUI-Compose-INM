@@ -1,5 +1,5 @@
 (function () {
-  const API_URL = 'https://172.16.16.167/api/grafica-datos/';
+  const DEFAULT_API_URL = '/mapa/api/grafica-datos';
   const YEAR_COLORS = [
     '#13322B',
     '#611232',
@@ -544,7 +544,8 @@
     if (contentEl) contentEl.classList.add('hidden');
 
     try {
-      const response = await fetch(API_URL);
+      const apiUrl = (section && section.dataset && section.dataset.apiUrl) ? section.dataset.apiUrl : DEFAULT_API_URL;
+      const response = await fetch(apiUrl);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
