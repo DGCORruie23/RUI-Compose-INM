@@ -520,10 +520,10 @@
             <!-- Card: Total de Personal -->
             <div id="card_personal_total" onclick="openPersonalStatsModal('total')" class="bg-inm-rojo-300/30 border border-gray-200/60 px-2.5 py-2 rounded-xl flex flex-col items-center gap-1 cursor-pointer hover:bg-gray-200 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200" title="Ver Personal Total">
                 <div class="flex items-center gap-1.5">
-                    <img src="/static/mapa/icons/agente_activo2.svg" class="w-4 h-4 object-contain flex-shrink-0" alt="Personal Total">
+                    <img src="/static/mapa/icons/PLAZAS.svg" class="w-4 h-4 object-contain flex-shrink-0" alt="Personal Total">
                     <span class="menu-label-text text-[9px] font-black text-gray-600 uppercase tracking-tight leading-tight">Plazas</span>
                 </div>
-                <span id="menu_personal_total" class="text-sm font-extrabold text-black pl-0.5">0</span>
+                <span id="menu_personal_total" class="text-sm font-extrabold text-[#23211a] pl-0.5">0</span>
             </div>
 
             <!-- Card: Internación Marítima -->
@@ -538,7 +538,7 @@
             <!-- Card: Personal Activo -->
             <div id="card_personal_activo" onclick="openPersonalStatsModal('activos')" class="bg-inm-rojo-300/30 border border-gray-200/60 px-2.5 py-2 rounded-xl flex flex-col items-center gap-1 cursor-pointer hover:bg-gray-200 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200" title="Ver Personal Activo">
                 <div class="flex items-center gap-1.5">
-                    <img src="/static/mapa/icons/agente_activo2.svg" class="w-4 h-4 object-contain flex-shrink-0" alt="Personal Activo">
+                    <img src="/static/mapa/icons/PLAZAS_ACTIVAS.svg" class="w-4 h-4 object-contain flex-shrink-0" alt="Personal Activo">
                     <span class="menu-label-text text-[9px] font-black text-gray-600 uppercase tracking-tight leading-tight">Personal Activo</span>
                 </div>
                 <span id="menu_personal_activo" class="text-sm font-extrabold text-[#16a34a] pl-0.5">0</span>
@@ -556,7 +556,7 @@
             <!-- Card: Personal Vacante -->
             <div id="card_personal_vacante" onclick="openPersonalStatsModal('vacantes')" class="bg-inm-rojo-300/30 border border-gray-200/60 px-2.5 py-2 rounded-xl flex flex-col items-center gap-1 cursor-pointer hover:bg-gray-200 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200" title="Ver Personal Vacante (Vacantes)">
                 <div class="flex items-center gap-1.5">
-                    <img src="/static/mapa/icons/agente_inactivo2.svg" class="w-4 h-4 object-contain flex-shrink-0" alt="Personal Vacante">
+                    <img src="/static/mapa/icons/VACANTES.svg" class="w-4 h-4 object-contain flex-shrink-0" alt="Personal Vacante">
                     <span class="menu-label-text text-[9px] font-black text-gray-600 uppercase tracking-tight leading-tight">Vacantes</span>
                 </div>
                 <span id="menu_personal_vacante" class="text-sm font-extrabold text-stone-600 pl-0.5">0</span>
@@ -2252,6 +2252,16 @@ function mostrarParqueVehicular() {
       
       document.getElementById('insStateName').innerText = isNat ? "Total Nacional" : stateName;
       document.getElementById('insSubtitle').innerText = `Avance de Seguimiento: ${avgProgress}%`;
+
+      if (isNat) {
+          if (typeof window.loadSupervisionGrafica === 'function') {
+              window.loadSupervisionGrafica();
+          }
+      } else {
+          if (typeof window.hideSupervisionGrafica === 'function') {
+              window.hideSupervisionGrafica();
+          }
+      }
       
       const headerRow = document.getElementById('insTableHeaderRow');
       if (headerRow) {
@@ -2392,7 +2402,7 @@ function mostrarParqueVehicular() {
                             const confJson = encodeURIComponent(JSON.stringify(row.confianza_puestos || {}));
                             const evenJson = encodeURIComponent(JSON.stringify(row.eventual_puestos || {}));
                             const html = `
-                                <div class="flex items-center gap-6 pb-6 border-b border-gray-100 last:border-b-0 last:pb-0">
+                                <div class="flex items-center gap-6 pb-2 border-b border-gray-100 last:border-b-0 last:pb-0">
                                     <div class="w-1/3 flex items-center gap-4">
                                         <div class="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center border border-emerald-100 shadow-inner flex-shrink-0">
                                             <svg class="w-7 h-7" viewBox="0 0 54.979008 38.219906" fill="currentColor">
@@ -3384,9 +3394,7 @@ function mostrarParqueVehicular() {
                             <span id="persTotalVal" class="text-3xl font-black leading-none">-</span>
                         </div>
                         <div class="w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center">
-                            <svg class="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
-                            </svg>
+                            <img src="/static/mapa/icons/PLAZAS.svg" alt="Total de PLAZAS" class="w-12 h-12 object-contain">
                         </div>
                     </div>
                     <div class="bg-[#10312B] text-white p-5 rounded-[2rem] shadow-md flex items-center justify-between border border-[#10312B]/30">
@@ -3417,9 +3425,7 @@ function mostrarParqueVehicular() {
                             <span id="persTotalEventual" class="text-3xl font-black leading-none">-</span>
                         </div>
                         <div class="w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center">
-                            <svg class="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm-2-7h-5v5h5v-5z"/>
-                            </svg>
+                            <img src="/static/mapa/icons/EVENTUALES.svg" alt="Campo de Eventual" class="w-12 h-12 object-contain">
                         </div>
                     </div>
                 </div>
@@ -3462,15 +3468,13 @@ function mostrarParqueVehicular() {
             </div>
             <div class="modal-body relative z-10 p-5 md:p-8 flex-grow overflow-y-auto custom-scrollbar flex flex-col gap-6" style="background-color: rgba(255, 255, 255, 0.45);">
                 <div class="flex flex-col md:flex-row gap-5 items-stretch">
-                    <div class="bg-[#548235] text-white p-5 rounded-[2rem] shadow-md flex flex-col justify-between border border-[#10312B]/20 w-full md:w-44 flex-shrink-0">
+                    <div class="bg-[#548235] text-white p-5 rounded-[2rem] shadow-md flex flex-col justify-between items-center border border-[#10312B]/20 w-full md:w-44 flex-shrink-0">
                         <span class="text-[9px] font-black uppercase tracking-widest text-white/80 mb-1 leading-tight">TOTAL ACTIVOS</span>
-                        <div class="flex items-baseline gap-2 mt-2">
+                        <div class="flex items-baseline gap-2 mt-1">
                             <span id="persActTotalVal" class="text-4xl font-black leading-none">-</span>
                         </div>
-                        <div class="mt-4 text-white/80">
-                            <svg class="w-12 h-12" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
-                            </svg>
+                        <div class="mt-1 text-white/80">
+                            <img src="/static/mapa/icons/PLAZAS_ACTIVAS.svg" alt="Plazas activas" class="w-12 h-12 object-contain mb-1.5">
                         </div>
                     </div>
                     <div class="flex-grow bg-white/70 backdrop-blur-md rounded-[2rem] border border-gray-100 p-5 shadow-sm flex flex-col justify-between gap-4">
@@ -3583,7 +3587,7 @@ function mostrarParqueVehicular() {
         <div class="absolute inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity duration-300" onclick="closeInstruccionesModal()"></div>
         
         <!-- Main Modal Container -->
-        <div class="relative w-full max-w-5xl bg-white rounded-[2.5rem] overflow-hidden shadow-2xl animate-fade-in flex flex-col" style="max-height: 85vh;">
+        <div class="relative w-full max-w-7xl bg-white rounded-[2.5rem] overflow-hidden shadow-2xl animate-fade-in flex flex-col" style="max-height: 90vh;">
             
             <!-- Pattern Background -->
             <div class="absolute inset-0 pointer-events-none opacity-[0.25]" 
@@ -3610,8 +3614,66 @@ function mostrarParqueVehicular() {
                 </button>
             </div>
 
-            <!-- Body Content Section: table -->
-            <div class="modal-body relative z-10 p-10 flex-grow overflow-y-auto custom-scrollbar" style="background-color: rgba(255, 255, 255, 0.45);">
+            <!-- Body Content Section: grafica + table -->
+            <div class="modal-body relative z-10 p-6 md:p-8 flex-grow overflow-y-auto custom-scrollbar space-y-6" style="background-color: rgba(255, 255, 255, 0.45);">
+                <!-- Sección de Gráfica de Supervisiones (solo Total Nacional) -->
+                <section id="supervisionGraficaSection" class="hidden relative bg-white border border-gray-200 rounded-[1.5rem] shadow-sm p-5 flex flex-col gap-4">
+                    <!-- Encabezado de la sección -->
+                    <div class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 pb-3">
+                        <div class="min-w-0">
+                            <h3 class="text-base md:text-lg font-extrabold text-gray-900 leading-tight">
+                                Seguimiento a Instrucciones derivadas de las Visitas de<br>
+                                Supervisión a las Oficinas de Representación
+                            </h3>
+                            <p id="supGraficaSubtitle" class="text-xs font-semibold text-gray-500 mt-1">-</p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            <!-- Leyenda -->
+                            <div class="flex items-center gap-4 text-xs font-bold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5">
+                                <span class="flex items-center gap-1.5">
+                                    <span class="inline-block w-3.5 h-3.5 rounded-sm" style="background-color: #facc15;"></span>
+                                    % Avance (Atendidos)
+                                </span>
+                                <span class="flex items-center gap-1.5">
+                                    <span class="inline-block w-3.5 h-3.5 rounded-sm" style="background-color: #3b82f6;"></span>
+                                    % Pendiente
+                                </span>
+                            </div>
+
+                            <!-- Botones de acción -->
+                            <div class="flex items-center gap-2">
+                                <button id="supGraficaPdfBtn" type="button" onclick="downloadSupervisionGraficaPdf()" class="px-3 py-1.5 rounded-xl bg-[#611232] hover:bg-[#4d0e28] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer">
+                                    Descargar PDF
+                                </button>
+                                <button id="supGraficaFsBtn" type="button" onclick="toggleSupervisionGraficaFullscreen()" class="px-3 py-1.5 rounded-xl bg-[#13322B] hover:bg-[#0d241f] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer">
+                                    <span id="supGraficaFsText">Pantalla completa</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Estado de carga -->
+                    <div id="supGraficaLoading" class="py-10 text-center text-sm font-semibold text-gray-500">
+                        Cargando datos de la gráfica...
+                    </div>
+
+                    <!-- Estado de error -->
+                    <div id="supGraficaError" class="hidden py-6 px-4 rounded-xl bg-red-50 border border-red-200 text-center text-xs font-bold text-red-700"></div>
+
+                    <!-- Contenido principal: tarjetas de año + SVG -->
+                    <div id="supGraficaContent" class="hidden flex flex-col gap-4 flex-grow min-h-0">
+                        <!-- Tarjetas de resumen por año -->
+                        <div id="supGraficaYearCards" class="flex flex-wrap items-stretch justify-center gap-3"></div>
+
+                        <!-- Contenedor SVG (gráfica + tabla alineada) -->
+                        <div id="supGraficaSvgWrapper" class="w-full overflow-x-auto flex-grow flex items-center justify-center"></div>
+                    </div>
+
+                    <!-- Tooltip interactivo dentro de la sección (visible también en Fullscreen) -->
+                    <div id="supGraficaTooltip" class="hidden absolute z-50 pointer-events-none bg-gray-900/95 text-white text-xs rounded-xl shadow-xl px-3 py-2 border border-gray-700 leading-relaxed whitespace-nowrap"></div>
+                </section>
+
                 <div class="overflow-hidden border border-gray-200 rounded-[1.5rem] shadow-sm bg-white">
                     <table class="w-full border-collapse text-left text-sm text-gray-500">
                         <thead>
@@ -3643,5 +3705,8 @@ function mostrarParqueVehicular() {
         <div id="puestosTooltipContent" class="space-y-1.5 min-w-[150px]"></div>
     </div>
 </main>
+
+<script src="{% static 'mapa/js/jspdf.umd.min.js' %}"></script>
+<script src="{% static 'mapa/js/grafica_supervisiones.js' %}"></script>
 
 {% endblock content %}
