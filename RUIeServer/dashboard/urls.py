@@ -41,5 +41,9 @@ urlpatterns = [
      path('mexicanos/config/eliminar/<int:pk>/', views.mexicanos_config_eliminar, name="mexicanos_config_eliminar"),
      path('mexicanos/config/mover/<int:pk>/', views.mexicanos_config_mover, name="mexicanos_config_mover"),
      path('mexicanos/cargar/', views.mexicanos_cargar_excel, name="mexicanos_cargar_excel"),
+
+     # Resumen y gráficas de rescates por oficina
+     path('rescates/resumen/', views.rescates_resumen, name="rescates_resumen"),
+     path('rescates/resumen/api/', views.api_rescates_resumen, name="api_rescates_resumen"),
 ]
 

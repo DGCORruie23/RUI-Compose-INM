@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import JsonResponse
-from django.db.models import Count, Sum, Min, Max
+from django.db.models import Count, Sum, Min, Max, Q
 from django.db import connection, transaction
 from usuarioL.models import usuarioL
 from .forms import ExcelForm, RegistroForm, RegistroNewForm, puntosIForm, RegistroCreateForm, types_ORS
@@ -1700,3 +1700,149 @@ def mexicanos_cargar_excel(request):
         f"({filas_procesadas} fechas procesadas, {registros_omitidos_cero} bloques en cero omitidos).",
     )
     return redirect("mexicanos")
+
+
+@login_required
+def rescates_resumen(request):
+    """Vista principal de Resumen y Gráficas de Rescates por Oficina."""
+    user_profile = getattr(request.user, 'usuarioL', None)
+    userDataI = [user_profile] if user_profile else []
+    hoy_iso = date.today().strftime('%Y-%m-%d')
+    context = {
+        'usuario': userDataI,
+        'fecha_hoy': hoy_iso,
+        'es_superuser': request.user.is_superuser,
+    }
+    return render(request, 'dashboard/rescates_resumen.html', context)
+
+
+@login_required
+def api_rescates_resumen(request):
+    """Endpoint JSON asíncrono con el desglose de RescatePunto por oficina (y total para superuser)."""
+    fecha_inicio_str = (request.GET.get('fecha_inicio') or '').strip()
+    fecha_fin_str = (request.GET.get('fecha_fin') or '').strip()
+
+    if not fecha_inicio_str or not fecha_fin_str:
+        return JsonResponse(
+            {'error': 'Debes proporcionar fecha_inicio y fecha_fin.'},
+            status=400,
+        )
+
+    try:
+        fecha_inicio = datetime.strptime(fecha_inicio_str, '%Y-%m-%d').date()
+        fecha_fin = datetime.strptime(fecha_fin_str, '%Y-%m-%d').date()
+    except ValueError:
+        return JsonResponse(
+            {'error': 'Formato de fecha inválido. Usa YYYY-MM-DD.'},
+            status=400,
+        )
+
+    if fecha_inicio > fecha_fin:
+        return JsonResponse(
+            {'error': 'La fecha de inicio no puede ser mayor a la fecha de fin.'},
+            status=400,
+        )
+
+    dias = (fecha_fin - fecha_inicio).days + 1
+    array_fechas = [
+        (fecha_inicio + timedelta(days=d)).strftime('%d-%m-%y')
+        for d in range(dias)
+    ]
+
+    qs = RescatePunto.objects.filter(fecha__in=array_fechas)
+
+    if not request.user.is_superuser:
+        user_profile = getattr(request.user, 'usuarioL', None)
+        oficina_usuario = user_profile.oficinaR if user_profile else None
+        if not oficina_usuario:
+            return JsonResponse({
+                'es_superuser': False,
+                'fecha_inicio': fecha_inicio_str,
+                'fecha_fin': fecha_fin_str,
+                'totales': None,
+                'oficinas': [],
+            })
+        qs = qs.filter(oficinaRepre=oficina_usuario)
+
+    recibidos_q = Q(puntoEstra__icontains='/RECEPCIÓN') | Q(puntoEstra__icontains='/RECEPCION')
+
+    agregados = (
+        qs.values('oficinaRepre')
+        .annotate(
+            total=Count('idRescate'),
+            puestos_disposicion=Count('idRescate', filter=Q(puestosADispo=True)),
+            voluntarios=Count('idRescate', filter=Q(voluntarios=True)),
+            recibidos=Count('idRescate', filter=recibidos_q),
+            caravana=Count('idRescate', filter=Q(vehiculoAseg=True)),
+            c_aeropuerto=Count('idRescate', filter=Q(aeropuerto=True)),
+            c_carretero=Count('idRescate', filter=Q(carretero=True)),
+            c_central=Count('idRescate', filter=Q(centralAutobus=True)),
+            c_ferrocarril=Count('idRescate', filter=Q(ferrocarril=True)),
+        )
+        .order_by('oficinaRepre')
+    )
+
+    oficinas_res = []
+    tot_prh = 0
+    tot_puestos = 0
+    tot_voluntarios = 0
+    tot_recibidos = 0
+    tot_caravana = 0
+    tot_otros = 0
+    tot_general = 0
+
+    for row in agregados:
+        total = row['total'] or 0
+        puestos = row['puestos_disposicion'] or 0
+        voluntarios = row['voluntarios'] or 0
+        recibidos = row['recibidos'] or 0
+        caravana = row['caravana'] or 0
+        suma_prh_base = (
+            (row['c_aeropuerto'] or 0)
+            + (row['c_carretero'] or 0)
+            + (row['c_central'] or 0)
+            + (row['c_ferrocarril'] or 0)
+        )
+        prh = max(0, suma_prh_base - (recibidos + caravana))
+        otros = max(0, total - (prh + puestos + voluntarios + recibidos + caravana))
+
+        oficinas_res.append({
+            'oficina': row['oficinaRepre'] or 'Sin Oficina',
+            'prh': prh,
+            'puestos_disposicion': puestos,
+            'voluntarios': voluntarios,
+            'recibidos': recibidos,
+            'caravana': caravana,
+            'otros': otros,
+            'total': total,
+        })
+
+        tot_prh += prh
+        tot_puestos += puestos
+        tot_voluntarios += voluntarios
+        tot_recibidos += recibidos
+        tot_caravana += caravana
+        tot_otros += otros
+        tot_general += total
+
+    totales = None
+    if request.user.is_superuser and oficinas_res:
+        totales = {
+            'oficina': 'Total Nacional',
+            'prh': tot_prh,
+            'puestos_disposicion': tot_puestos,
+            'voluntarios': tot_voluntarios,
+            'recibidos': tot_recibidos,
+            'caravana': tot_caravana,
+            'otros': tot_otros,
+            'total': tot_general,
+        }
+
+    return JsonResponse({
+        'es_superuser': request.user.is_superuser,
+        'fecha_inicio': fecha_inicio_str,
+        'fecha_fin': fecha_fin_str,
+        'totales': totales,
+        'oficinas': oficinas_res,
+    })
+

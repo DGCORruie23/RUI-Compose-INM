@@ -1,0 +1,328 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block title %}
+    Resumen de Rescates por Oficina
+{% endblock title %}
+
+{% block navigation %}
+    Resumen de Rescates {% if not es_superuser and usuario.0.oficinaR %}- {{ usuario.0.oficinaR }}{% endif %}
+{% endblock navigation %}
+
+{% block content %}
+<div class="grow w-full px-4 sm:px-8 lg:px-12 py-6">
+    <div class="max-w-7xl mx-auto space-y-6">
+
+        <!-- Encabezado y enlace de regreso -->
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-[#4E232E]">
+                    Resumen de Rescates por Oficina
+                </h1>
+                <p class="text-xs sm:text-sm text-gray-600 mt-0.5">
+                    {% if es_superuser %}
+                        Vista nacional: totales acumulados y desglose por cada Oficina de Representación.
+                    {% else %}
+                        Desglose de rescates para tu oficina: <strong>{{ usuario.0.oficinaR|default:"Sin oficina asignada" }}</strong>.
+                    {% endif %}
+                </p>
+            </div>
+            <a href="{% url 'dashboard' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs sm:text-sm font-bold transition-colors">
+                ← Volver al Dashboard
+            </a>
+        </div>
+
+        <!-- Formulario de periodo de visualización -->
+        <div class="bg-white rounded-2xl shadow-md border border-gray-200 p-5 sm:p-6">
+            <form id="formPeriodoRescates" data-api-url="{% url 'api_rescates_resumen' %}" class="flex flex-col sm:flex-row items-stretch sm:items-end justify-center gap-4">
+                <div class="flex flex-col">
+                    <label for="fechaInicioResumen" class="text-xs font-bold text-gray-700 mb-1">Fecha de inicio:</label>
+                    <input
+                        type="date"
+                        id="fechaInicioResumen"
+                        name="fecha_inicio"
+                        value="{{ fecha_hoy }}"
+                        required
+                        class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]"
+                    >
+                </div>
+                <div class="flex flex-col">
+                    <label for="fechaFinResumen" class="text-xs font-bold text-gray-700 mb-1">Fecha de fin:</label>
+                    <input
+                        type="date"
+                        id="fechaFinResumen"
+                        name="fecha_fin"
+                        value="{{ fecha_hoy }}"
+                        required
+                        class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]"
+                    >
+                </div>
+                <button
+                    id="btnConsultarResumen"
+                    type="submit"
+                    class="px-6 py-2.5 rounded-xl bg-inm-verde-100 hover:bg-inm-verde-200 text-white text-sm font-bold shadow transition-colors cursor-pointer"
+                >
+                    Consultar
+                </button>
+            </form>
+        </div>
+
+        <!-- Estado de carga -->
+        <div id="resumenLoading" class="hidden bg-white rounded-2xl border border-gray-200 p-10 text-center">
+            <div class="inline-block w-8 h-8 border-4 border-[#4E232E] border-t-transparent rounded-full animate-spin mb-3"></div>
+            <p class="text-sm font-semibold text-gray-600">Consultando registros de rescates...</p>
+        </div>
+
+        <!-- Estado de error -->
+        <div id="resumenError" class="hidden bg-red-50 border border-red-200 text-red-700 rounded-2xl p-4 text-center text-sm font-semibold"></div>
+
+        <!-- Estado sin resultados -->
+        <div id="resumenVacio" class="hidden bg-white border border-gray-200 rounded-2xl p-10 text-center text-sm font-semibold text-gray-500">
+            No se encontraron registros de rescates en el periodo seleccionado.
+        </div>
+
+        <!-- Contenedor de Total Nacional (solo superusuario) -->
+        <div id="resumenTotalContainer" class="hidden space-y-4"></div>
+
+        <!-- Contenedor de resultados por Oficina -->
+        <div id="resumenOficinasContainer" class="hidden space-y-6"></div>
+
+    </div>
+</div>
+
+<script>
+(function () {
+    const CATEGORIES = [
+        { key: 'prh', label: 'PRH', color: '#13322B' },
+        { key: 'puestos_disposicion', label: 'Puestos a Disposición', color: '#611232' },
+        { key: 'voluntarios', label: 'Voluntarios', color: '#2563eb' },
+        { key: 'recibidos', label: 'Recibidos', color: '#0d9488' },
+        { key: 'caravana', label: 'Caravana', color: '#d97706' },
+        { key: 'otros', label: 'Otros', color: '#6b7280' }
+    ];
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatNumber(n) {
+        return Number(n || 0).toLocaleString('es-MX');
+    }
+
+    function buildPieSvg(item) {
+        const values = CATEGORIES.map(c => ({
+            ...c,
+            value: Number(item[c.key] || 0)
+        }));
+        const sum = values.reduce((acc, v) => acc + v.value, 0);
+
+        if (sum <= 0) {
+            return `
+                <div class="flex flex-col items-center justify-center py-8 text-xs text-gray-400 font-semibold">
+                    Sin datos para graficar
+                </div>
+            `;
+        }
+
+        const size = 240;
+        const cx = size / 2;
+        const cy = size / 2;
+        const r = 95;
+        let currentAngle = -Math.PI / 2;
+        const slices = [];
+
+        const nonZero = values.filter(v => v.value > 0);
+
+        if (nonZero.length === 1) {
+            const only = nonZero[0];
+            slices.push(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${only.color}" stroke="#ffffff" stroke-width="2" />`);
+            slices.push(`<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">100%</text>`);
+        } else {
+            nonZero.forEach(v => {
+                const pct = v.value / sum;
+                const angle = pct * Math.PI * 2;
+                const endAngle = currentAngle + angle;
+
+                const x1 = cx + r * Math.cos(currentAngle);
+                const y1 = cy + r * Math.sin(currentAngle);
+                const x2 = cx + r * Math.cos(endAngle);
+                const y2 = cy + r * Math.sin(endAngle);
+                const largeArc = angle > Math.PI ? 1 : 0;
+
+                const pathData = [
+                    `M ${cx} ${cy}`,
+                    `L ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+                    `A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+                    'Z'
+                ].join(' ');
+
+                slices.push(
+                    `<path d="${pathData}" fill="${v.color}" stroke="#ffffff" stroke-width="2"><title>${escapeHtml(v.label)}: ${formatNumber(v.value)} (${(pct * 100).toFixed(1)}%)</title></path>`
+                );
+
+                if (pct >= 0.05) {
+                    const midAngle = currentAngle + angle / 2;
+                    const lx = cx + (r * 0.65) * Math.cos(midAngle);
+                    const ly = cy + (r * 0.65) * Math.sin(midAngle);
+                    slices.push(
+                        `<text x="${lx.toFixed(2)}" y="${(ly + 4).toFixed(2)}" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">${Math.round(pct * 100)}%</text>`
+                    );
+                }
+
+                currentAngle = endAngle;
+            });
+        }
+
+        const legendHtml = values.map(v => {
+            const pct = sum > 0 ? ((v.value / sum) * 100).toFixed(1) : '0.0';
+            return `
+                <div class="flex items-center gap-1.5 text-xs text-gray-700">
+                    <span class="inline-block w-3 h-3 rounded-sm flex-shrink-0" style="background-color:${v.color};"></span>
+                    <span class="font-semibold">${escapeHtml(v.label)}:</span>
+                    <span class="text-gray-500">${pct}%</span>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="flex flex-col items-center justify-center gap-3">
+                <svg viewBox="0 0 ${size} ${size}" class="w-56 h-56 sm:w-60 sm:h-60" role="img" aria-label="Gráfico de pastel ${escapeHtml(item.oficina)}">
+                    ${slices.join('')}
+                </svg>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 w-full max-w-xs">
+                    ${legendHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    function buildCardHtml(item, isTotal) {
+        const total = Number(item.total || 0);
+        const rowsHtml = CATEGORIES.map(c => {
+            const val = Number(item[c.key] || 0);
+            const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
+            return `
+                <tr class="border-b border-gray-100 hover:bg-gray-50">
+                    <td class="px-4 py-2.5 text-sm font-semibold text-gray-800 flex items-center gap-2">
+                        <span class="inline-block w-3 h-3 rounded-sm flex-shrink-0" style="background-color:${c.color};"></span>
+                        ${escapeHtml(c.label)}
+                    </td>
+                    <td class="px-4 py-2.5 text-sm font-bold text-gray-900 text-right">${formatNumber(val)}</td>
+                    <td class="px-4 py-2.5 text-xs font-semibold text-gray-600 text-right">${pct}%</td>
+                </tr>
+            `;
+        }).join('');
+
+        const headerBg = isTotal ? 'bg-[#4E232E] text-white' : 'bg-[#13322B] text-white';
+        const borderCls = isTotal ? 'border-2 border-[#4E232E]' : 'border border-gray-200';
+
+        return `
+            <section class="bg-white rounded-2xl shadow-md ${borderCls} overflow-hidden">
+                <div class="${headerBg} px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-base sm:text-lg font-extrabold tracking-wide uppercase">
+                        ${escapeHtml(item.oficina)}
+                    </h2>
+                    <span class="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full">
+                        Total registros: ${formatNumber(total)}
+                    </span>
+                </div>
+                <div class="p-5 grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+                    <div class="flex items-center justify-center">
+                        ${buildPieSvg(item)}
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse text-left rounded-xl overflow-hidden border border-gray-200">
+                            <thead>
+                                <tr class="bg-gray-100 text-xs uppercase tracking-wider text-gray-700 font-extrabold">
+                                    <th class="px-4 py-3">Concepto</th>
+                                    <th class="px-4 py-3 text-right">Cantidad</th>
+                                    <th class="px-4 py-3 text-right">%</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rowsHtml}
+                            </tbody>
+                            <tfoot>
+                                <tr class="bg-gray-50 font-extrabold text-gray-900">
+                                    <td class="px-4 py-3 text-sm">Total</td>
+                                    <td class="px-4 py-3 text-sm text-right">${formatNumber(total)}</td>
+                                    <td class="px-4 py-3 text-xs text-right">${total > 0 ? '100.0%' : '0.0%'}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        `;
+    }
+
+    const form = document.getElementById('formPeriodoRescates');
+    const loadingEl = document.getElementById('resumenLoading');
+    const errorEl = document.getElementById('resumenError');
+    const vacioEl = document.getElementById('resumenVacio');
+    const totalContainer = document.getElementById('resumenTotalContainer');
+    const oficinasContainer = document.getElementById('resumenOficinasContainer');
+    const btnConsultar = document.getElementById('btnConsultarResumen');
+
+    if (form) {
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const fechaInicio = document.getElementById('fechaInicioResumen').value;
+            const fechaFin = document.getElementById('fechaFinResumen').value;
+            const apiUrl = form.dataset.apiUrl;
+
+            errorEl.classList.add('hidden');
+            vacioEl.classList.add('hidden');
+            totalContainer.classList.add('hidden');
+            oficinasContainer.classList.add('hidden');
+            totalContainer.innerHTML = '';
+            oficinasContainer.innerHTML = '';
+
+            if (fechaInicio > fechaFin) {
+                errorEl.textContent = 'La fecha de inicio no puede ser mayor a la fecha de fin.';
+                errorEl.classList.remove('hidden');
+                return;
+            }
+
+            loadingEl.classList.remove('hidden');
+            if (btnConsultar) btnConsultar.disabled = true;
+
+            try {
+                const url = `${apiUrl}?fecha_inicio=${encodeURIComponent(fechaInicio)}&fecha_fin=${encodeURIComponent(fechaFin)}`;
+                const res = await fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    throw new Error(data.error || `Error HTTP ${res.status}`);
+                }
+
+                const oficinas = data.oficinas || [];
+                if (oficinas.length === 0) {
+                    vacioEl.classList.remove('hidden');
+                    return;
+                }
+
+                if (data.es_superuser && data.totales) {
+                    totalContainer.innerHTML = buildCardHtml(data.totales, true);
+                    totalContainer.classList.remove('hidden');
+                }
+
+                oficinasContainer.innerHTML = oficinas.map(o => buildCardHtml(o, false)).join('');
+                oficinasContainer.classList.remove('hidden');
+            } catch (err) {
+                errorEl.textContent = err.message || 'Ocurrió un error al consultar la información.';
+                errorEl.classList.remove('hidden');
+            } finally {
+                loadingEl.classList.add('hidden');
+                if (btnConsultar) btnConsultar.disabled = false;
+            }
+        });
+    }
+})();
+</script>
+{% endblock content %}

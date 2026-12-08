@@ -631,6 +631,8 @@
                             </div>
                 </div>-->
 
+    {% endif %}
+
         <!-- Contenedor de reportes -->
         <div class=" py-6 w-full px-4 sm:px-8 lg:px-12 xl:px-20 mt-8 sm:mt-12 lg:mt-16 mb-8 sm:mb-12 lg:mb-16">
                 <div class="w-full max-w-[1600px] mx-auto mb-8 sm:mb-12">
@@ -650,6 +652,7 @@
                 </div>
             <center>
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6 lg:gap-12 w-full max-w-[1600px] mx-auto">
+                    {% if request.user.is_superuser %}
                     <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
                         <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
                                     min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
@@ -673,6 +676,7 @@
                             <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#941b4c]"></div>
                         </div>
                     </div>
+                    {% endif %}
                     <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
                         <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
                                     min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
@@ -701,6 +705,7 @@
                             <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#9BCF8F]"></div>
                         </div>
                     </div>
+                    {% if request.user.is_superuser %}
                     <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
                         <div class="frelative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
                                     min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
@@ -724,6 +729,7 @@
                             <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#D1D5DB]"></div>
                         </div>
                     </div>
+                    {% endif %}
                 </div>  
             </center>
         </div>
@@ -740,16 +746,21 @@
                         <h2 class="text-lg sm:text-xl font-bold text-center text-[#4E232E] mb-4 px-5">Gestión de Rescates</h2>
                         
                         <!-- Pestañas de Navegación -->
-                        <div class="grid grid-cols-3 items-stretch border-b border-gray-200 mb-5 w-full">
+                        <div class="grid {% if request.user.is_superuser %}grid-cols-4{% else %}grid-cols-3{% endif %} items-stretch border-b border-gray-200 mb-5 w-full">
                             <button type="button" onclick="switchRescTab('secRescVis')" id="tab-secRescVis" class="tab-resc-btn min-w-0 px-1 py-3 text-xs sm:text-sm font-semibold text-[#4E232E] border-b-2 border-[#4E232E] focus:outline-none">
                                 1. Visualización
                             </button>
-                            <button type="button" onclick="switchRescTab('secRescDescarga')" id="tab-secRescDescarga" class="tab-resc-btn min-w-0 px-1 py-3 text-sm font-semibold text-gray-500 hover:text-[#4E232E] border-b-2 border-transparent focus:outline-none">
+                            <button type="button" onclick="switchRescTab('secRescDescarga')" id="tab-secRescDescarga" class="tab-resc-btn min-w-0 px-1 py-3 text-xs sm:text-sm font-semibold text-gray-500 hover:text-[#4E232E] border-b-2 border-transparent focus:outline-none">
                                 2. Descargas
                             </button>
-                            <button type="button" onclick="switchRescTab('secRescCorreccion')" id="tab-secRescCorreccion" class="tab-resc-btn min-w-0 px-1 py-3 text-sm font-semibold text-gray-500 hover:text-[#4E232E] border-b-2 border-transparent focus:outline-none">
-                                3. Corrección de Puntos
+                            <button type="button" onclick="switchRescTab('secRescResumen')" id="tab-secRescResumen" class="tab-resc-btn min-w-0 px-1 py-3 text-xs sm:text-sm font-semibold text-gray-500 hover:text-[#4E232E] border-b-2 border-transparent focus:outline-none">
+                                3. Resumen / Gráficas
                             </button>
+                            {% if request.user.is_superuser %}
+                            <button type="button" onclick="switchRescTab('secRescCorreccion')" id="tab-secRescCorreccion" class="tab-resc-btn min-w-0 px-1 py-3 text-xs sm:text-sm font-semibold text-gray-500 hover:text-[#4E232E] border-b-2 border-transparent focus:outline-none">
+                                4. Corrección de Puntos
+                            </button>
+                            {% endif %}
                         </div>
 
                         <!-- Sección 1: Visualización -->
@@ -807,7 +818,24 @@
                             {% endif %}
                         </div>
 
-                        <!-- Sección 3: Corrección de Puntos -->
+                        <!-- Sección 3: Resumen / Gráficas -->
+                        <div id="secRescResumen" class="resc-tab-content hidden flex flex-col items-center justify-center py-4">
+                            <p class="text-sm font-medium text-gray-700 mb-4 text-center">
+                                Consulta el desglose gráfico y tabular de rescates por periodo{% if not request.user.is_superuser and usuario.0.oficinaR %} ({{ usuario.0.oficinaR }}){% endif %}
+                            </p>
+                            <div class="w-full sm:w-2/3 py-4 px-5 bg-inm-verde-100 hover:bg-inm-verde-200 rounded-xl text-white text-center font-bold shadow-md transition-colors">
+                                <a href="{% url 'rescates_resumen' %}" class="flex items-center justify-center gap-2">
+                                    <svg class="w-5 h-5 inline-block" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z"></path>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z"></path>
+                                    </svg>
+                                    Ir a Resumen y Gráficas
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Sección 4: Corrección de Puntos -->
+                        {% if request.user.is_superuser %}
                         <div id="secRescCorreccion" class="resc-tab-content hidden flex flex-col items-center justify-center py-4">
                             <p class="text-sm font-medium text-gray-700 mb-4 text-center">Acceso al módulo de corrección masiva de puntos estratégicos</p>
                             <div class="w-full sm:w-2/3 py-4 px-5 bg-yellow-600 hover:bg-yellow-700 rounded-xl text-white text-center font-bold shadow-md transition-colors">
@@ -819,6 +847,7 @@
                                 </a>
                             </div>
                         </div>
+                        {% endif %}
                     {% endif %}
                 </div>
             </div>
@@ -826,10 +855,11 @@
 
         <script>
             function switchRescTab(tabId) {
-                const tabs = ['secRescVis', 'secRescDescarga', 'secRescCorreccion'];
+                const tabs = ['secRescVis', 'secRescDescarga', 'secRescResumen', 'secRescCorreccion'];
                 tabs.forEach(t => {
                     const content = document.getElementById(t);
                     const btn = document.getElementById('tab-' + t);
+                    if (!content || !btn) return;
                     if (t === tabId) {
                         content.classList.remove('hidden');
                         btn.classList.remove('text-gray-500', 'border-transparent');
@@ -879,7 +909,6 @@
             }
 
         </script>
-    {% endif %}
 </div>
 
 <script>
