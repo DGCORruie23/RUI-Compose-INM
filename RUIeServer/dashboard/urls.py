@@ -45,5 +45,6 @@ urlpatterns = [
      # Resumen y gráficas de rescates por oficina
      path('rescates/resumen/', views.rescates_resumen, name="rescates_resumen"),
      path('rescates/resumen/api/', views.api_rescates_resumen, name="api_rescates_resumen"),
+     path('rescates/resumen/exportar/', views.exportar_rescates_reincidencia, name="exportar_rescates_reincidencia"),
 ]
 

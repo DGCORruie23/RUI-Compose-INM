@@ -1,6 +1,6 @@
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse
 from django.db.models import Count, Sum, Min, Max, Q
 from django.db import connection, transaction
 from usuarioL.models import usuarioL
@@ -1766,6 +1766,47 @@ def api_rescates_resumen(request):
 
     recibidos_q = Q(puntoEstra__icontains='/RECEPCIÓN') | Q(puntoEstra__icontains='/RECEPCION')
 
+    # Conteo de reincidentes por oficina usando mapa_mv_reincidencia_rescates
+    reincidentes_por_oficina = {}
+    oficina_sql_filter = ""
+    sql_params = [array_fechas]
+    if not request.user.is_superuser:
+        oficina_sql_filter = ' AND r."oficinaRepre" = %s'
+        sql_params.append(oficina_usuario)
+
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT r."oficinaRepre", COUNT(DISTINCT r."idRescate")
+                FROM usuario_rescatepunto r
+                JOIN mapa_mv_reincidencia_rescates v
+                  ON r.nombre = v.nombre AND r.apellidos = v.apellidos AND r.nacionalidad = v.nacionalidad
+                WHERE r.fecha = ANY(%s){oficina_sql_filter}
+                  AND (v.clasificacion = 'Reincidente' OR v.veces >= 2)
+                GROUP BY r."oficinaRepre"
+                """,
+                sql_params,
+            )
+            reincidentes_por_oficina = {row[0]: int(row[1] or 0) for row in cur.fetchall()}
+    except Exception:
+        try:
+            with connection.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT r."oficinaRepre", COUNT(DISTINCT r."idRescate")
+                    FROM usuario_rescatepunto r
+                    JOIN mapa_mv_reincidencia_rescates v
+                      ON r.nombre = v.nombre AND r.apellidos = v.apellidos AND r.nacionalidad = v.nacionalidad
+                    WHERE r.fecha = ANY(%s){oficina_sql_filter}
+                    GROUP BY r."oficinaRepre"
+                    """,
+                    sql_params,
+                )
+                reincidentes_por_oficina = {row[0]: int(row[1] or 0) for row in cur.fetchall()}
+        except Exception:
+            reincidentes_por_oficina = {}
+
     agregados = (
         qs.values('oficinaRepre')
         .annotate(
@@ -1789,9 +1830,12 @@ def api_rescates_resumen(request):
     tot_recibidos = 0
     tot_caravana = 0
     tot_otros = 0
+    tot_reincidentes = 0
+    tot_primera_vez = 0
     tot_general = 0
 
     for row in agregados:
+        oficina_key = row['oficinaRepre']
         total = row['total'] or 0
         puestos = row['puestos_disposicion'] or 0
         voluntarios = row['voluntarios'] or 0
@@ -1805,15 +1849,20 @@ def api_rescates_resumen(request):
         )
         prh = max(0, suma_prh_base - (recibidos + caravana))
         otros = max(0, total - (prh + puestos + voluntarios + recibidos + caravana))
+        reincidentes = min(total, reincidentes_por_oficina.get(oficina_key, 0))
+        primera_vez = max(0, total - reincidentes)
 
         oficinas_res.append({
-            'oficina': row['oficinaRepre'] or 'Sin Oficina',
+            'oficina': oficina_key or 'Sin Oficina',
+            'oficina_raw': oficina_key or '',
             'prh': prh,
             'puestos_disposicion': puestos,
             'voluntarios': voluntarios,
             'recibidos': recibidos,
             'caravana': caravana,
             'otros': otros,
+            'reincidentes': reincidentes,
+            'primera_vez': primera_vez,
             'total': total,
         })
 
@@ -1823,18 +1872,23 @@ def api_rescates_resumen(request):
         tot_recibidos += recibidos
         tot_caravana += caravana
         tot_otros += otros
+        tot_reincidentes += reincidentes
+        tot_primera_vez += primera_vez
         tot_general += total
 
     totales = None
     if request.user.is_superuser and oficinas_res:
         totales = {
             'oficina': 'Total Nacional',
+            'oficina_raw': 'TODAS',
             'prh': tot_prh,
             'puestos_disposicion': tot_puestos,
             'voluntarios': tot_voluntarios,
             'recibidos': tot_recibidos,
             'caravana': tot_caravana,
             'otros': tot_otros,
+            'reincidentes': tot_reincidentes,
+            'primera_vez': tot_primera_vez,
             'total': tot_general,
         }
 
@@ -1845,4 +1899,138 @@ def api_rescates_resumen(request):
         'totales': totales,
         'oficinas': oficinas_res,
     })
+
+
+@login_required
+def exportar_rescates_reincidencia(request):
+    """Genera y descarga un Excel con registros de Primera Vez o Reincidentes en el periodo."""
+    fecha_inicio_str = (request.GET.get('fecha_inicio') or '').strip()
+    fecha_fin_str = (request.GET.get('fecha_fin') or '').strip()
+    tipo = (request.GET.get('tipo') or 'primera_vez').strip().lower()
+    oficina_param = (request.GET.get('oficina') or '').strip()
+
+    if tipo not in ('primera_vez', 'reincidentes'):
+        return HttpResponse('Tipo de exportación inválido.', status=400)
+
+    try:
+        fecha_inicio = datetime.strptime(fecha_inicio_str, '%Y-%m-%d').date()
+        fecha_fin = datetime.strptime(fecha_fin_str, '%Y-%m-%d').date()
+    except ValueError:
+        return HttpResponse('Formato de fecha inválido.', status=400)
+
+    if fecha_inicio > fecha_fin:
+        return HttpResponse('La fecha de inicio no puede ser mayor a la fecha de fin.', status=400)
+
+    dias = (fecha_fin - fecha_inicio).days + 1
+    array_fechas = [
+        (fecha_inicio + timedelta(days=d)).strftime('%d-%m-%y')
+        for d in range(dias)
+    ]
+
+    oficina_filtro = None
+    if not request.user.is_superuser:
+        user_profile = getattr(request.user, 'usuarioL', None)
+        oficina_filtro = user_profile.oficinaR if user_profile else ''
+        if not oficina_filtro:
+            return HttpResponse('Tu usuario no tiene oficina asignada.', status=403)
+    elif oficina_param and oficina_param != 'TODAS':
+        oficina_filtro = oficina_param
+
+    # Obtener IDs reincidentes desde mapa_mv_reincidencia_rescates
+    reincidentes_ids = set()
+    oficina_sql = ""
+    sql_params = [array_fechas]
+    if oficina_filtro is not None:
+        oficina_sql = ' AND r."oficinaRepre" = %s'
+        sql_params.append(oficina_filtro)
+
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                f"""
+                SELECT DISTINCT r."idRescate"
+                FROM usuario_rescatepunto r
+                JOIN mapa_mv_reincidencia_rescates v
+                  ON r.nombre = v.nombre AND r.apellidos = v.apellidos AND r.nacionalidad = v.nacionalidad
+                WHERE r.fecha = ANY(%s){oficina_sql}
+                  AND (v.clasificacion = 'Reincidente' OR v.veces >= 2)
+                """,
+                sql_params,
+            )
+            reincidentes_ids = {row[0] for row in cur.fetchall()}
+    except Exception:
+        try:
+            with connection.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT DISTINCT r."idRescate"
+                    FROM usuario_rescatepunto r
+                    JOIN mapa_mv_reincidencia_rescates v
+                      ON r.nombre = v.nombre AND r.apellidos = v.apellidos AND r.nacionalidad = v.nacionalidad
+                    WHERE r.fecha = ANY(%s){oficina_sql}
+                    """,
+                    sql_params,
+                )
+                reincidentes_ids = {row[0] for row in cur.fetchall()}
+        except Exception:
+            reincidentes_ids = set()
+
+    qs = RescatePunto.objects.filter(fecha__in=array_fechas)
+    if oficina_filtro is not None:
+        qs = qs.filter(oficinaRepre=oficina_filtro)
+
+    if tipo == 'reincidentes':
+        qs = qs.filter(idRescate__in=reincidentes_ids)
+    else:
+        qs = qs.exclude(idRescate__in=reincidentes_ids)
+
+    qs = qs.order_by('oficinaRepre', 'fecha', 'hora', 'idRescate')
+
+    wb = opxl.Workbook()
+    ws = wb.active
+    ws.title = 'Reincidentes' if tipo == 'reincidentes' else 'Primera Vez'
+
+    headers = [
+        'ID Rescate', 'Oficina', 'Fecha', 'Hora', 'Punto Estratégico',
+        'Municipio', 'Nacionalidad', 'ISO3', 'Nombre', 'Apellidos',
+        'No. Identidad', 'Aeropuerto', 'Carretero', 'Central Autobús',
+        'Ferrocarril', 'Vehículo Asegurado', 'Puestos a Disposición',
+        'Voluntarios', 'Otro', 'Clasificación'
+    ]
+    ws.append(headers)
+
+    etiqueta_tipo = 'Reincidente' if tipo == 'reincidentes' else 'Primera vez'
+    for r in qs.iterator(chunk_size=1000):
+        ws.append([
+            r.idRescate,
+            r.oficinaRepre,
+            r.fecha,
+            r.hora,
+            r.puntoEstra,
+            r.municipio,
+            r.nacionalidad,
+            r.iso3,
+            r.nombre,
+            r.apellidos,
+            r.noIdentidad,
+            'Sí' if r.aeropuerto else 'No',
+            'Sí' if r.carretero else 'No',
+            'Sí' if r.centralAutobus else 'No',
+            'Sí' if r.ferrocarril else 'No',
+            'Sí' if r.vehiculoAseg else 'No',
+            'Sí' if r.puestosADispo else 'No',
+            'Sí' if r.voluntarios else 'No',
+            'Sí' if r.otro else 'No',
+            etiqueta_tipo,
+        ])
+
+    oficina_slug = re.sub(r'[^A-Za-z0-9_-]+', '_', oficina_filtro or 'NACIONAL')
+    filename = f'rescates_{tipo}_{oficina_slug}_{fecha_inicio_str}_al_{fecha_fin_str}.xlsx'
+
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    wb.save(response)
+    return response
 
