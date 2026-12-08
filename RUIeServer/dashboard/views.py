@@ -1903,43 +1903,34 @@ def api_rescates_resumen(request):
 
 @login_required
 def exportar_rescates_reincidencia(request):
-    """Genera y descarga un Excel con registros de Primera Vez o Reincidentes en el periodo."""
-    fecha_inicio_str = (request.GET.get('fecha_inicio') or '').strip()
-    fecha_fin_str = (request.GET.get('fecha_fin') or '').strip()
+    """Devuelve JSON ligero por día con registros de Primera Vez o Reincidentes para generar el Excel en el cliente."""
+    fecha_str = (request.GET.get('fecha') or '').strip()
     tipo = (request.GET.get('tipo') or 'primera_vez').strip().lower()
     oficina_param = (request.GET.get('oficina') or '').strip()
 
     if tipo not in ('primera_vez', 'reincidentes'):
-        return HttpResponse('Tipo de exportación inválido.', status=400)
+        return JsonResponse({'error': 'Tipo de exportación inválido.'}, status=400)
 
     try:
-        fecha_inicio = datetime.strptime(fecha_inicio_str, '%Y-%m-%d').date()
-        fecha_fin = datetime.strptime(fecha_fin_str, '%Y-%m-%d').date()
+        fecha_dt = datetime.strptime(fecha_str, '%Y-%m-%d').date()
     except ValueError:
-        return HttpResponse('Formato de fecha inválido.', status=400)
+        return JsonResponse({'error': 'Formato de fecha inválido. Usa YYYY-MM-DD.'}, status=400)
 
-    if fecha_inicio > fecha_fin:
-        return HttpResponse('La fecha de inicio no puede ser mayor a la fecha de fin.', status=400)
-
-    dias = (fecha_fin - fecha_inicio).days + 1
-    array_fechas = [
-        (fecha_inicio + timedelta(days=d)).strftime('%d-%m-%y')
-        for d in range(dias)
-    ]
+    fecha_db = fecha_dt.strftime('%d-%m-%y')
 
     oficina_filtro = None
     if not request.user.is_superuser:
         user_profile = getattr(request.user, 'usuarioL', None)
         oficina_filtro = user_profile.oficinaR if user_profile else ''
         if not oficina_filtro:
-            return HttpResponse('Tu usuario no tiene oficina asignada.', status=403)
+            return JsonResponse({'error': 'Tu usuario no tiene oficina asignada.'}, status=403)
     elif oficina_param and oficina_param != 'TODAS':
         oficina_filtro = oficina_param
 
-    # Obtener IDs reincidentes desde mapa_mv_reincidencia_rescates
+    # Obtener IDs reincidentes del día desde mapa_mv_reincidencia_rescates
     reincidentes_ids = set()
     oficina_sql = ""
-    sql_params = [array_fechas]
+    sql_params = [fecha_db]
     if oficina_filtro is not None:
         oficina_sql = ' AND r."oficinaRepre" = %s'
         sql_params.append(oficina_filtro)
@@ -1952,7 +1943,7 @@ def exportar_rescates_reincidencia(request):
                 FROM usuario_rescatepunto r
                 JOIN mapa_mv_reincidencia_rescates v
                   ON r.nombre = v.nombre AND r.apellidos = v.apellidos AND r.nacionalidad = v.nacionalidad
-                WHERE r.fecha = ANY(%s){oficina_sql}
+                WHERE r.fecha = %s{oficina_sql}
                   AND (v.clasificacion = 'Reincidente' OR v.veces >= 2)
                 """,
                 sql_params,
@@ -1967,7 +1958,7 @@ def exportar_rescates_reincidencia(request):
                     FROM usuario_rescatepunto r
                     JOIN mapa_mv_reincidencia_rescates v
                       ON r.nombre = v.nombre AND r.apellidos = v.apellidos AND r.nacionalidad = v.nacionalidad
-                    WHERE r.fecha = ANY(%s){oficina_sql}
+                    WHERE r.fecha = %s{oficina_sql}
                     """,
                     sql_params,
                 )
@@ -1975,62 +1966,41 @@ def exportar_rescates_reincidencia(request):
         except Exception:
             reincidentes_ids = set()
 
-    qs = RescatePunto.objects.filter(fecha__in=array_fechas)
+    qs = RescatePunto.objects.filter(fecha=fecha_db)
     if oficina_filtro is not None:
         qs = qs.filter(oficinaRepre=oficina_filtro)
 
     if tipo == 'reincidentes':
+        if not reincidentes_ids:
+            return JsonResponse({'rows': []})
         qs = qs.filter(idRescate__in=reincidentes_ids)
     else:
-        qs = qs.exclude(idRescate__in=reincidentes_ids)
+        if reincidentes_ids:
+            qs = qs.exclude(idRescate__in=reincidentes_ids)
 
-    qs = qs.order_by('oficinaRepre', 'fecha', 'hora', 'idRescate')
-
-    wb = opxl.Workbook()
-    ws = wb.active
-    ws.title = 'Reincidentes' if tipo == 'reincidentes' else 'Primera Vez'
-
-    headers = [
-        'ID Rescate', 'Oficina', 'Fecha', 'Hora', 'Punto Estratégico',
-        'Municipio', 'Nacionalidad', 'ISO3', 'Nombre', 'Apellidos',
-        'No. Identidad', 'Aeropuerto', 'Carretero', 'Central Autobús',
-        'Ferrocarril', 'Vehículo Asegurado', 'Puestos a Disposición',
-        'Voluntarios', 'Otro', 'Clasificación'
-    ]
-    ws.append(headers)
+    qs = qs.order_by('oficinaRepre', 'hora', 'idRescate')
 
     etiqueta_tipo = 'Reincidente' if tipo == 'reincidentes' else 'Primera vez'
-    for r in qs.iterator(chunk_size=1000):
-        ws.append([
-            r.idRescate,
-            r.oficinaRepre,
-            r.fecha,
-            r.hora,
-            r.puntoEstra,
-            r.municipio,
-            r.nacionalidad,
-            r.iso3,
-            r.nombre,
-            r.apellidos,
-            r.noIdentidad,
-            'Sí' if r.aeropuerto else 'No',
-            'Sí' if r.carretero else 'No',
-            'Sí' if r.centralAutobus else 'No',
-            'Sí' if r.ferrocarril else 'No',
-            'Sí' if r.vehiculoAseg else 'No',
-            'Sí' if r.puestosADispo else 'No',
-            'Sí' if r.voluntarios else 'No',
-            'Sí' if r.otro else 'No',
+    rows = [
+        [
+            r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10],
+            'Sí' if r[11] else 'No',
+            'Sí' if r[12] else 'No',
+            'Sí' if r[13] else 'No',
+            'Sí' if r[14] else 'No',
+            'Sí' if r[15] else 'No',
+            'Sí' if r[16] else 'No',
+            'Sí' if r[17] else 'No',
+            'Sí' if r[18] else 'No',
             etiqueta_tipo,
-        ])
+        ]
+        for r in qs.values_list(
+            'idRescate', 'oficinaRepre', 'fecha', 'hora', 'puntoEstra',
+            'municipio', 'nacionalidad', 'iso3', 'nombre', 'apellidos',
+            'noIdentidad', 'aeropuerto', 'carretero', 'centralAutobus',
+            'ferrocarril', 'vehiculoAseg', 'puestosADispo', 'voluntarios', 'otro'
+        )
+    ]
 
-    oficina_slug = re.sub(r'[^A-Za-z0-9_-]+', '_', oficina_filtro or 'NACIONAL')
-    filename = f'rescates_{tipo}_{oficina_slug}_{fecha_inicio_str}_al_{fecha_fin_str}.xlsx'
-
-    response = HttpResponse(
-        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    )
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
-    wb.save(response)
-    return response
+    return JsonResponse({'rows': rows})
 

@@ -81,6 +81,9 @@
             No se encontraron registros de rescates en el periodo seleccionado.
         </div>
 
+        <!-- Estado de progreso de descarga Excel -->
+        <div id="descargaProgresoBox" class="hidden fixed bottom-5 right-5 z-50 max-w-sm w-full bg-white border-2 border-[#4E232E] rounded-2xl shadow-2xl p-4 text-xs sm:text-sm text-gray-800"></div>
+
         <!-- Contenedor de Total Nacional (solo superusuario) -->
         <div id="resumenTotalContainer" class="hidden space-y-4"></div>
 
@@ -239,10 +242,9 @@
             `;
         }).join('');
 
-        const oficinaParam = encodeURIComponent(item.oficina_raw || (isTotal ? 'TODAS' : item.oficina));
-        const baseParams = `fecha_inicio=${encodeURIComponent(fechaInicio)}&fecha_fin=${encodeURIComponent(fechaFin)}&oficina=${oficinaParam}`;
-        const urlPrimeraVez = `${exportUrl}?${baseParams}&tipo=primera_vez`;
-        const urlReincidentes = `${exportUrl}?${baseParams}&tipo=reincidentes`;
+        const oficinaRaw = item.oficina_raw || (isTotal ? 'TODAS' : item.oficina);
+        const oficinaAttr = escapeHtml(oficinaRaw);
+        const labelAttr = escapeHtml(item.oficina);
 
         const headerBg = isTotal ? 'bg-[#4E232E] text-white' : 'bg-[#13322B] text-white';
         const borderCls = isTotal ? 'border-2 border-[#4E232E]' : 'border border-gray-200';
@@ -298,12 +300,12 @@
                             Primera vez vs Reincidentes
                         </h3>
                         <div class="flex flex-wrap items-center gap-2">
-                            <a href="${urlPrimeraVez}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-sm transition-colors">
+                            <button type="button" onclick="window.descargarReincidenciaExcel('primera_vez', '${oficinaAttr}', '${labelAttr}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer">
                                 ⬇ Excel Primera vez (${formatNumber(item.primera_vez)})
-                            </a>
-                            <a href="${urlReincidentes}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-bold shadow-sm transition-colors">
+                            </button>
+                            <button type="button" onclick="window.descargarReincidenciaExcel('reincidentes', '${oficinaAttr}', '${labelAttr}')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer">
                                 ⬇ Excel Reincidentes (${formatNumber(item.reincidentes)})
-                            </a>
+                            </button>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
@@ -400,6 +402,130 @@
             }
         });
     }
+    const EXCEL_HEADERS = [
+        'ID Rescate', 'Oficina', 'Fecha', 'Hora', 'Punto Estratégico',
+        'Municipio', 'Nacionalidad', 'ISO3', 'Nombre', 'Apellidos',
+        'No. Identidad', 'Aeropuerto', 'Carretero', 'Central Autobús',
+        'Ferrocarril', 'Vehículo Asegurado', 'Puestos a Disposición',
+        'Voluntarios', 'Otro', 'Clasificación'
+    ];
+    let descargaEnCurso = false;
+
+    function generarXlsxEnCliente(rows, filename, sheetName) {
+        const ws = XLSX.utils.aoa_to_sheet([EXCEL_HEADERS, ...rows]);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+        XLSX.writeFile(wb, filename);
+    }
+
+    window.descargarReincidenciaExcel = async function (tipo, oficinaRaw, oficinaLabel) {
+        if (descargaEnCurso) {
+            alert('Ya hay una descarga en proceso. Espera a que termine.');
+            return;
+        }
+        if (typeof XLSX === 'undefined') {
+            alert('No se pudo cargar la librería de Excel (SheetJS).');
+            return;
+        }
+
+        const fechaInicio = document.getElementById('fechaInicioResumen').value;
+        const fechaFin = document.getElementById('fechaFinResumen').value;
+        const exportUrl = form.dataset.exportUrl;
+        const progresoBox = document.getElementById('descargaProgresoBox');
+
+        if (!fechaInicio || !fechaFin || fechaInicio > fechaFin) {
+            alert('Selecciona un periodo de fechas válido.');
+            return;
+        }
+
+        descargaEnCurso = true;
+        progresoBox.classList.remove('hidden');
+
+        const start = new Date(fechaInicio + 'T00:00:00');
+        const end = new Date(fechaFin + 'T00:00:00');
+        const totalDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+        const MAX_CHUNK_ROWS = 100000;
+        const oficinaSlug = (oficinaRaw || 'NACIONAL').replace(/[^A-Za-z0-9_-]+/g, '_');
+        const sheetName = tipo === 'reincidentes' ? 'Reincidentes' : 'Primera Vez';
+
+        let allRows = [];
+        let totalAccumulated = 0;
+        let chunkPart = 1;
+
+        try {
+            for (let d = 0; d < totalDays; d++) {
+                const current = new Date(start);
+                current.setDate(current.getDate() + d);
+                const dateStr = current.toISOString().split('T')[0];
+
+                progresoBox.innerHTML = `
+                    <div class="font-extrabold text-[#4E232E] mb-1">Generando Excel (${escapeHtml(sheetName)})</div>
+                    <div class="text-xs text-gray-600">${escapeHtml(oficinaLabel)}</div>
+                    <div class="mt-2 font-semibold">Día ${d + 1} de ${totalDays} (${dateStr})</div>
+                    <div class="text-xs text-gray-600">Registros acumulados: <strong>${formatNumber(totalAccumulated)}</strong></div>
+                `;
+
+                const params = new URLSearchParams({
+                    fecha: dateStr,
+                    tipo: tipo,
+                    oficina: oficinaRaw || 'TODAS'
+                });
+                const res = await fetch(`${exportUrl}?${params.toString()}`, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!res.ok) continue;
+                const data = await res.json();
+
+                if (Array.isArray(data.rows) && data.rows.length > 0) {
+                    for (let i = 0; i < data.rows.length; i++) {
+                        allRows.push(data.rows[i]);
+                    }
+                    totalAccumulated += data.rows.length;
+
+                    if (allRows.length >= MAX_CHUNK_ROWS) {
+                        progresoBox.innerHTML = `
+                            <div class="font-extrabold text-[#4E232E]">Creando archivo parte ${chunkPart}...</div>
+                            <div class="text-xs text-gray-600 mt-1">Espere un momento mientras su equipo genera el Excel.</div>
+                        `;
+                        generarXlsxEnCliente(
+                            allRows,
+                            `rescates_${tipo}_${oficinaSlug}_${fechaInicio}_al_${fechaFin}_Parte${chunkPart}.xlsx`,
+                            sheetName
+                        );
+                        chunkPart++;
+                        allRows = [];
+                    }
+                }
+            }
+
+            if (allRows.length > 0) {
+                progresoBox.innerHTML = `
+                    <div class="font-extrabold text-[#4E232E]">Creando archivo Excel...</div>
+                    <div class="text-xs text-gray-600 mt-1">Procesando ${formatNumber(allRows.length)} registros en tu equipo.</div>
+                `;
+                const suffix = chunkPart > 1 ? `_Parte${chunkPart}` : '';
+                generarXlsxEnCliente(
+                    allRows,
+                    `rescates_${tipo}_${oficinaSlug}_${fechaInicio}_al_${fechaFin}${suffix}.xlsx`,
+                    sheetName
+                );
+            }
+
+            if (totalAccumulated === 0) {
+                progresoBox.innerHTML = `<div class="font-bold text-amber-700">No se encontraron registros para descargar.</div>`;
+            } else {
+                progresoBox.innerHTML = `<div class="font-bold text-green-700">Descarga completada (${formatNumber(totalAccumulated)} registros).</div>`;
+            }
+            setTimeout(() => progresoBox.classList.add('hidden'), 4000);
+        } catch (err) {
+            console.error('Error en descarga optimizada:', err);
+            progresoBox.innerHTML = `<div class="font-bold text-red-700">Error al generar el Excel: ${escapeHtml(err.message)}</div>`;
+            setTimeout(() => progresoBox.classList.add('hidden'), 5000);
+        } finally {
+            descargaEnCurso = false;
+        }
+    };
 })();
 </script>
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
 {% endblock content %}
