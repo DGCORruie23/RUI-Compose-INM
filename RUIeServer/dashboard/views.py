@@ -1984,20 +1984,24 @@ def exportar_rescates_reincidencia(request):
     rows = [
         [
             r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10],
-            'Sí' if r[11] else 'No',
-            'Sí' if r[12] else 'No',
-            'Sí' if r[13] else 'No',
+            r[11],
+            r[12],
+            'H' if r[13] else 'M',
             'Sí' if r[14] else 'No',
             'Sí' if r[15] else 'No',
             'Sí' if r[16] else 'No',
             'Sí' if r[17] else 'No',
             'Sí' if r[18] else 'No',
+            'Sí' if r[19] else 'No',
+            'Sí' if r[20] else 'No',
+            'Sí' if r[21] else 'No',
             etiqueta_tipo,
         ]
         for r in qs.values_list(
             'idRescate', 'oficinaRepre', 'fecha', 'hora', 'puntoEstra',
             'municipio', 'nacionalidad', 'iso3', 'nombre', 'apellidos',
-            'noIdentidad', 'aeropuerto', 'carretero', 'centralAutobus',
+            'noIdentidad', 'parentesco', 'fechaNacimiento', 'sexo',
+            'aeropuerto', 'carretero', 'centralAutobus',
             'ferrocarril', 'vehiculoAseg', 'puestosADispo', 'voluntarios', 'otro'
         )
     ]
