@@ -1,63 +1,95 @@
 {% extends "base/base.html" %}
-
 {% load static %}
 
-{% block title %}Estadistica{% endblock title %}
+{% block title %}Búsqueda de Reincidente{% endblock title %}
 
 {% block estadistica %}
     {% if request.user.is_superuser %}
-        <a href="{% url 'estadistica' %}" class="bg-inm-verde-100 text-white px-6 py-3 rounded-xl hover:bg-inm-marron-200">Estadistica</a>
+        <a href="{% url 'estadistica' %}" class="bg-inm-verde-100 text-white px-6 py-3 rounded-xl hover:bg-inm-marron-200">Estadística</a>
     {% endif %}
 {% endblock estadistica %}
 
 {% block styles %}
-
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-
 {% endblock styles %}
 
 {% block content %}
+<div class="grow w-full px-4 sm:px-8 lg:px-12 py-6">
+    <div class="max-w-7xl mx-auto space-y-6">
 
-<div class="flex-grow flex flex-col justify-center items-center p-4">
-    
-    <!-- Fila Superior -->
-    <div class="bg-white p-4 rounded-lg shadow mb-8">
-        <h2 class="text-xl font-semibold text-center">Ingresa los datos</h2>
-        <form id="form-buscar">
-            {% csrf_token %}
-            <label for="id_nombre">Nombre:</label>
-            <input type="text" name="nombre" id="id_nombre">
-            
-            <label for="id_apellidos">Apellido:</label>
-            <input type="text" name="apellidos" id="id_apellidos">
+        <!-- Encabezado y enlace de regreso -->
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-[#4E232E]">
+                    Búsqueda de Reincidente por Nombre
+                </h1>
+                <p class="text-xs sm:text-sm text-gray-600 mt-0.5">
+                    Consulta el historial de rescates filtrando por nombre, apellidos y/o nacionalidad.
+                </p>
+            </div>
+            <a href="{% url 'estadistica' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs sm:text-sm font-bold transition-colors">
+                ← Volver a Estadística
+            </a>
+        </div>
 
-            <label for="id_nacioalidad">Nacionalidad:</label>
-            <input type="text" name="Nacionalidad" id="id_nacionalidad">
-            
-            <button type="submit">Buscar</button>
-        </form>
+        <!-- Formulario de búsqueda -->
+        <div class="bg-white rounded-2xl shadow-md border border-gray-200 p-5 sm:p-6">
+            <form id="form-buscar" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+                {% csrf_token %}
+                <div class="flex flex-col">
+                    <label for="id_nombre" class="text-xs font-bold text-gray-700 mb-1">Nombre:</label>
+                    <input type="text" name="nombre" id="id_nombre" placeholder="Ej. Juan" class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]">
+                </div>
+
+                <div class="flex flex-col">
+                    <label for="id_apellidos" class="text-xs font-bold text-gray-700 mb-1">Apellidos:</label>
+                    <input type="text" name="apellidos" id="id_apellidos" placeholder="Ej. Pérez" class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]">
+                </div>
+
+                <div class="flex flex-col">
+                    <label for="id_nacionalidad" class="text-xs font-bold text-gray-700 mb-1">Nacionalidad:</label>
+                    <input type="text" name="Nacionalidad" id="id_nacionalidad" placeholder="Ej. Honduras" class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]">
+                </div>
+
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-inm-verde-100 hover:bg-inm-verde-200 text-white text-sm font-bold shadow transition-colors cursor-pointer">
+                    Buscar
+                </button>
+            </form>
+        </div>
+
+        <!-- Estado de carga -->
+        <div id="loading" hidden class="bg-white rounded-2xl border border-gray-200 p-8 text-center">
+            <div class="inline-block w-7 h-7 border-4 border-[#4E232E] border-t-transparent rounded-full animate-spin mb-2"></div>
+            <p class="text-sm font-semibold text-gray-600">Cargando resultados...</p>
+        </div>
+
+        <!-- Contenedor de tabla -->
+        <div class="bg-white rounded-2xl shadow-md border border-gray-200 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table id="tabla_incidencias" class="min-w-full divide-y divide-gray-200 text-sm">
+                    <thead>
+                        <tr class="bg-[#4E232E] text-white text-xs uppercase tracking-wider font-extrabold">
+                            <th class="px-4 py-3 text-center">No.</th>
+                            <th class="px-4 py-3 text-center">Fecha</th>
+                            <th class="px-4 py-3 text-center">OR</th>
+                            <th class="px-4 py-3 text-left">Punto Estratégico</th>
+                            <th class="px-4 py-3 text-left">Nombre</th>
+                            <th class="px-4 py-3 text-left">Apellidos</th>
+                            <th class="px-4 py-3 text-left">Nacionalidad</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultados" class="bg-white divide-y divide-gray-100 text-gray-700">
+                        <tr>
+                            <td colspan="7" class="px-4 py-8 text-center text-xs sm:text-sm text-gray-400 font-semibold">
+                                Ingresa al menos un criterio y presiona Buscar.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
     </div>
-
-    <div id="loading" hidden class="bg-white p-4 rounded-lg shadow mb-8">Cargando resultados...</div>
-
-    <!-- Contenedor de tabla -->
-    <div class="bg-white p-4 rounded-lg shadow mb-8 w-full max-w-4xl">
-      <table id="tabla_incidencias" class="min-w-full divide-y divide-gray-200">
-        <thead>
-          <tr>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">No.</th>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fecha</th>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">OR</th>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Punto Estrategico</th>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nombre</th>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">apellidos</th>
-            <th class="px-6 py-3 bg-gray-100 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nacionalidad</th>
-          </tr>
-        </thead>
-        <tbody id="resultados" class="bg-white divide-y divide-gray-200"> </tbody>
-      </table>
-    </div>
-
 </div>
 
 <script>
@@ -83,24 +115,24 @@
                     $('#loading').hide();
 
                     let resultados = $('#resultados');
-                    resultados.empty(); // Limpiar resultados previos
+                    resultados.empty();
 
                     if (response.data.length > 0) {
                         response.data.forEach(function(rescate) {
                             resultados.append(
-                                `<tr>
-                                    <td class="text-center">${rescate.No}</td>
-                                    <td class="text-center">${rescate.fecha}</td>
-                                    <td class="text-center">${rescate.oficina}</td>
-                                    <td class="text-center">${rescate.punto}</td>
-                                    <td class="text-center">${rescate.nombre}</td>
-                                    <td class="text-center">${rescate.apellidos}</td>
-                                    <td class="text-center">${rescate.nacionalidad}</td>
+                                `<tr class="hover:bg-gray-50 transition-colors">
+                                    <td class="px-4 py-2.5 text-center font-bold text-gray-900">${rescate.No}</td>
+                                    <td class="px-4 py-2.5 text-center whitespace-nowrap">${rescate.fecha}</td>
+                                    <td class="px-4 py-2.5 text-center font-semibold">${rescate.oficina}</td>
+                                    <td class="px-4 py-2.5">${rescate.punto}</td>
+                                    <td class="px-4 py-2.5 font-semibold">${rescate.nombre}</td>
+                                    <td class="px-4 py-2.5 font-semibold">${rescate.apellidos}</td>
+                                    <td class="px-4 py-2.5">${rescate.nacionalidad}</td>
                                 </tr>`
                             );
                         });
                     } else {
-                        resultados.append('<tr><td colspan="6">No se encontraron resultados</td></tr>');
+                        resultados.append('<tr><td colspan="7" class="px-4 py-8 text-center text-sm text-gray-500 font-semibold">No se encontraron resultados</td></tr>');
                     }
                 },
                 error: function() {
@@ -111,5 +143,4 @@
         });
     });
 </script>
-
 {% endblock content %}

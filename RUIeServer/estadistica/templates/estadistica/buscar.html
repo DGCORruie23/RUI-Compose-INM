@@ -154,112 +154,117 @@
 {% endblock estadistica %}
 
 {% block content %}
+<div class="grow w-full px-4 sm:px-8 lg:px-12 py-6">
+    <div class="max-w-7xl mx-auto space-y-6">
 
-
-<!-- <body class="flex flex-col mx-auto my-auto min-h-screen"></body> -->
-<div class="flex-grow flex flex-col justify-center items-center p-4">
-
-    <!-- Fila Superior -->
-    <div class="bg-white p-4 rounded-lg shadow mb-8">
-        <h1 class="text-xl text-center font-semibold">Reincidencia diaria</h1>
-        <h2 class="text-xxl font-semibold">Seleccione fecha de busqueda:</h2>
-        <form id="form-fecha">
-            {% csrf_token %}
-            <input type="date" name="fecha" id="id_fecha" value="{{ hoy }}">
-            <button class="bg-inm-verde-200 px-1 rounded-l text-white hover:bg-inm-rojo-200"
-                type="submit">Buscar</button>
-        </form>
-    </div>
-
-    <!-- Contenedor de carga -->
-    <div id="loading" hidden class="bg-white p-4 rounded-lg shadow mb-8 text-center">Cargando resultados<br>
-        <progress class="pure-material-progress-circular" />
-    </div>
-
-
-    <!-- Contenedor de dos columnas -->
-    <div id="seccion" class="grid grid-cols-2 gap-8 w-full max-w-2xl hidden">
-
-        <!-- Columna Izquierda -->
-        <div class="flex flex-col justify-center items-center bg-white p-4 rounded-lg shadow">
-            <h2 class="text-xl font-semibold text-center">Total de Reincidentes<br>
-                <h2 id="fechaR" class="text-xl font-semibold text-center"></h2><br>
-            </h2>
-            <h3 id="resultados" class="text-xl text-gray-600"></h3>
+        <!-- Encabezado y enlace de regreso -->
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold text-[#4E232E]">
+                    Reincidencia Diaria y por Fechas
+                </h1>
+                <p class="text-xs sm:text-sm text-gray-600 mt-0.5">
+                    Consulta el conteo de reincidentes y descarga los listados en Excel por día o por intervalo de fechas.
+                </p>
+            </div>
+            <a href="{% url 'estadistica' %}" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs sm:text-sm font-bold transition-colors">
+                ← Volver a Estadística
+            </a>
         </div>
 
-        <!-- Columna Derecha -->
-        <div class="flex justify-center items-center bg-white p-4 rounded-lg shadow">
-            <button class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                onclick="generarExcel()">
-                Descargar <br> Listado Reincidentes
-            </button>
-        </div>
-
-        <div class="flex justify-center items-center bg-white p-4 rounded-lg shadow">
-            <button class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                onclick="generarExcelNuevos()">
-                Descargar <br> Listado Nuevos
-            </button>
-        </div>
-
-    </div>
-
-    <div class="my-2">
-        <div class="bg-white p-4 rounded-lg shadow mb-8">
-            <h1 class="text-xl text-center font-semibold">Reincidencia por fechas</h1>
-            <h2 class="text-xxl font-semibold">Seleccione Intervalo de tiempo de busqueda:</h2>
-            <center>
-                <form id="form-fecha1">
+        <!-- Bloque 1: Reincidencia Diaria -->
+        <section class="bg-white rounded-2xl shadow-md border border-gray-200 overflow-hidden">
+            <div class="bg-[#4E232E] text-white px-5 py-3">
+                <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wide">Reincidencia Diaria</h2>
+            </div>
+            <div class="p-5 sm:p-6 space-y-5">
+                <form id="form-fecha" class="flex flex-col sm:flex-row items-stretch sm:items-end justify-center gap-4">
                     {% csrf_token %}
-                    <label class="font-semibold text-inm-marron-100">Fecha de Inicio</label>
-                    <input type="date" name="fechaI" id="id_fechaI" value="{{ hoy }}">
-                    <br>
-                    <label class="font-semibold text-inm-marron-100">Fecha de Termino</label>
-                    <input type="date" name="fechaF" id="id_fechaF" value="{{ hoy }}">
-                    <br>
-                    <button class="bg-inm-verde-200 px-1 rounded-l text-white hover:bg-inm-rojo-200"
-                        type="submit">Buscar</button>
+                    <div class="flex flex-col">
+                        <label for="id_fecha" class="text-xs font-bold text-gray-700 mb-1">Seleccione fecha de búsqueda:</label>
+                        <input type="date" name="fecha" id="id_fecha" value="{{ hoy }}" class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]">
+                    </div>
+                    <button class="px-6 py-2.5 rounded-xl bg-inm-verde-100 hover:bg-inm-verde-200 text-white text-sm font-bold shadow transition-colors cursor-pointer" type="submit">
+                        Buscar
+                    </button>
                 </form>
-            </center>
 
-        </div>
+                <!-- Contenedor de carga -->
+                <div id="loading" hidden class="bg-gray-50 border border-gray-200 rounded-2xl p-6 text-center text-sm font-semibold text-gray-600">
+                    Cargando resultados...<br>
+                    <progress class="pure-material-progress-circular mt-2"></progress>
+                </div>
 
-        <!-- Contenedor de carga -->
-        <div id="loading1" hidden class="bg-white p-4 rounded-lg shadow mb-8 text-center">Cargando resultados<br>
-            <progress class="pure-material-progress-circular" />
-        </div>
-
-
-        <!-- Contenedor de dos columnas -->
-        <div id="seccion1" class="grid grid-cols-2 gap-8 w-full max-w-2xl hidden">
-
-            <!-- Columna Izquierda -->
-            <div class="flex flex-col justify-center items-center bg-white p-4 rounded-lg shadow">
-                <h2 class="text-xl font-semibold text-center">Datos de Reincidentes<br>
-                    <h2 id="fechaR1" class="text-xl font-semibold text-center"></h2><br>
-                </h2>
-                <h3 id="resultados1" class="text-xl text-gray-600"></h3>
+                <!-- Resultados Diaria -->
+                <div id="seccion" class="grid grid-cols-1 md:grid-cols-3 gap-4 hidden">
+                    <div class="flex flex-col justify-center items-center bg-gray-50 border border-gray-200 p-5 rounded-2xl text-center">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Total de Reincidentes</h3>
+                        <p id="fechaR" class="text-sm font-bold text-[#4E232E] mt-1"></p>
+                        <div id="resultados" class="text-sm font-semibold text-gray-700 mt-3 leading-relaxed"></div>
+                    </div>
+                    <div class="flex justify-center items-center bg-gray-50 border border-gray-200 p-5 rounded-2xl">
+                        <button type="button" class="w-full py-3 px-4 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs sm:text-sm font-bold shadow transition-colors cursor-pointer" onclick="generarExcel()">
+                            ⬇ Descargar Listado Reincidentes
+                        </button>
+                    </div>
+                    <div class="flex justify-center items-center bg-gray-50 border border-gray-200 p-5 rounded-2xl">
+                        <button type="button" class="w-full py-3 px-4 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold shadow transition-colors cursor-pointer" onclick="generarExcelNuevos()">
+                            ⬇ Descargar Listado Nuevos
+                        </button>
+                    </div>
+                </div>
             </div>
+        </section>
 
-            <!-- Columna Derecha -->
-            <div class="flex justify-center items-center bg-white p-4 rounded-lg shadow">
-                <button class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                    onclick="generarExcel1()">
-                    Descargar <br> Listado Reincidentes
-                </button>
+        <!-- Bloque 2: Reincidencia por Fechas -->
+        <section class="bg-white rounded-2xl shadow-md border border-gray-200 overflow-hidden">
+            <div class="bg-[#13322B] text-white px-5 py-3">
+                <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wide">Reincidencia por Fechas</h2>
             </div>
+            <div class="p-5 sm:p-6 space-y-5">
+                <form id="form-fecha1" class="flex flex-col sm:flex-row items-stretch sm:items-end justify-center gap-4">
+                    {% csrf_token %}
+                    <div class="flex flex-col">
+                        <label for="id_fechaI" class="text-xs font-bold text-gray-700 mb-1">Fecha de Inicio:</label>
+                        <input type="date" name="fechaI" id="id_fechaI" value="{{ hoy }}" class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]">
+                    </div>
+                    <div class="flex flex-col">
+                        <label for="id_fechaF" class="text-xs font-bold text-gray-700 mb-1">Fecha de Término:</label>
+                        <input type="date" name="fechaF" id="id_fechaF" value="{{ hoy }}" class="px-3.5 py-2.5 border-2 border-[#D4C19C] rounded-xl text-gray-800 text-sm focus:outline-none focus:border-[#4E232E]">
+                    </div>
+                    <button class="px-6 py-2.5 rounded-xl bg-inm-verde-100 hover:bg-inm-verde-200 text-white text-sm font-bold shadow transition-colors cursor-pointer" type="submit">
+                        Buscar
+                    </button>
+                </form>
 
-            <div class="flex justify-center items-center bg-white p-4 rounded-lg shadow">
-                <button class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-                    onclick="generarExcelNuevos1()">
-                    Descargar <br> Listado Nuevos
-                </button>
+                <!-- Contenedor de carga -->
+                <div id="loading1" hidden class="bg-gray-50 border border-gray-200 rounded-2xl p-6 text-center text-sm font-semibold text-gray-600">
+                    Cargando resultados...<br>
+                    <progress class="pure-material-progress-circular mt-2"></progress>
+                </div>
+
+                <!-- Resultados por Fechas -->
+                <div id="seccion1" class="grid grid-cols-1 md:grid-cols-3 gap-4 hidden">
+                    <div class="flex flex-col justify-center items-center bg-gray-50 border border-gray-200 p-5 rounded-2xl text-center">
+                        <h3 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Datos de Reincidentes</h3>
+                        <p id="fechaR1" class="text-sm font-bold text-[#13322B] mt-1"></p>
+                        <div id="resultados1" class="text-sm font-semibold text-gray-700 mt-3 leading-relaxed"></div>
+                    </div>
+                    <div class="flex justify-center items-center bg-gray-50 border border-gray-200 p-5 rounded-2xl">
+                        <button type="button" class="w-full py-3 px-4 rounded-xl bg-[#b91c1c] hover:bg-[#991b1b] text-white text-xs sm:text-sm font-bold shadow transition-colors cursor-pointer" onclick="generarExcel1()">
+                            ⬇ Descargar Listado Reincidentes
+                        </button>
+                    </div>
+                    <div class="flex justify-center items-center bg-gray-50 border border-gray-200 p-5 rounded-2xl">
+                        <button type="button" class="w-full py-3 px-4 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold shadow transition-colors cursor-pointer" onclick="generarExcelNuevos1()">
+                            ⬇ Descargar Listado Nuevos
+                        </button>
+                    </div>
+                </div>
             </div>
+        </section>
 
-        </div>
     </div>
-
 </div>
 
 

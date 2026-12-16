@@ -11,9 +11,8 @@ urlpatterns = [
      path('reincidentes_dia/', views.reincidentes_xdia_ajax, name='reincidencia'),
      path('reincidentes_fechas/', views.reincidentes_xfechas_ajax, name='reincidenciaFechas'),
 
-     path("pdf/", views.generar_pdf, name="generar_pdf"),
-     path("pdfT/", views.generar_pdfT, name="generar_pdfT"),
-     path("pdf_ceco/", views.generar_pdf_ceco, name="generar_pdf_ceco"),
-     path("cuadro_datos/", views.generar_cuadro_diario, name="generar_cuadro_diario"),
-     path("excelT/", views.exportar_excel_reporteT, name="exportar_excel_reporteT"),
+     # Resumen y gráficas de rescates por oficina
+     path('rescates/resumen/', views.rescates_resumen, name='rescates_resumen'),
+     path('rescates/resumen/api/', views.api_rescates_resumen, name='api_rescates_resumen'),
+     path('rescates/resumen/exportar/', views.exportar_rescates_reincidencia, name='exportar_rescates_reincidencia'),
 ]
