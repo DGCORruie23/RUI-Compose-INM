@@ -359,6 +359,25 @@ def api_rescates_resumen(request):
 
     recibidos_q = Q(puntoEstra__icontains='/RECEPCIÓN') | Q(puntoEstra__icontains='/RECEPCION')
 
+    # Desglose de PRH por oficina y puntoEstra
+    prh_q = (
+        (Q(aeropuerto=True) | Q(carretero=True) | Q(centralAutobus=True) | Q(ferrocarril=True))
+        & ~recibidos_q
+        & Q(vehiculoAseg=False)
+    )
+    prh_detalle_por_oficina = {}
+    for p_row in (
+        qs.filter(prh_q)
+        .values('oficinaRepre', 'puntoEstra')
+        .annotate(total=Count('idRescate'))
+        .order_by('oficinaRepre', '-total', 'puntoEstra')
+    ):
+        of_key = p_row['oficinaRepre']
+        prh_detalle_por_oficina.setdefault(of_key, []).append({
+            'punto': (p_row['puntoEstra'] or '').strip() or 'Sin especificar',
+            'total': int(p_row['total'] or 0),
+        })
+
     # Conteo de reincidentes por oficina usando mapa_mv_reincidencia_rescates
     reincidentes_por_oficina = {}
     oficina_sql_filter = ""
@@ -449,6 +468,7 @@ def api_rescates_resumen(request):
             'oficina': oficina_key or 'Sin Oficina',
             'oficina_raw': oficina_key or '',
             'prh': prh,
+            'prh_detalle': prh_detalle_por_oficina.get(oficina_key, []),
             'puestos_disposicion': puestos,
             'voluntarios': voluntarios,
             'recibidos': recibidos,
