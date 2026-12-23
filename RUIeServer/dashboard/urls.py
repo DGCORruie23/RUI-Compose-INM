@@ -29,6 +29,12 @@ urlpatterns = [
      path('usuarios/anadirUsuario', views.agregar_usuario, name='agregar_usuario'),
      path('usuarios/eliminarUsuario/<int:id_usuario>', views.eliminarUsuario, name='eliminar_usuario'),
 
+     # Usuarios Panel (Django User + usuarioL)
+     path('usuarios-panel/', views.usuarios_panel, name="usuarios_panel"),
+     path('usuarios-panel/anadir/', views.agregar_usuario_panel, name='agregar_usuario_panel'),
+     path('usuarios-panel/editar/<int:id_usuario>/', views.editar_usuario_panel, name='editar_usuario_panel'),
+     path('usuarios-panel/eliminar/<int:id_usuario>/', views.eliminar_usuario_panel, name='eliminar_usuario_panel'),
+
      # Rutas de corrección masiva para puntos estratégicos y oficinas (Solo Superusuarios)
      path('correccion/', views.correccion_puntos, name='correccion_puntos'),
      path('correccion/ejecutar/', views.ejecutar_correccion, name='ejecutar_correccion'),

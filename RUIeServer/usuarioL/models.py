@@ -3,6 +3,20 @@ from django.contrib.auth.models import User
 
 # Create your models here.
 
+class Rol(models.Model):
+    nombre = models.CharField(max_length=100, unique=True)
+    descripcion = models.TextField(blank=True, default="")
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        verbose_name = "Rol"
+        verbose_name_plural = "Roles"
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
 class usuarioL(models.Model):
     types_ORS = [
         ("AGUASCALIENTES", "AGUASCALIENTES"),
@@ -40,6 +54,7 @@ class usuarioL(models.Model):
     ]
     user = models.OneToOneField(User, related_name="usuarioL", on_delete=models.CASCADE)
     oficinaR = models.CharField(max_length=20, choices=types_ORS, default="CDMX")
+    rol = models.ForeignKey(Rol, on_delete=models.SET_NULL, null=True, blank=True, related_name="usuarios")
 
     def __str__(self):
         return "{user} --> {oficinaR}".format(user = self.user, oficinaR = self.oficinaR)

@@ -1,7 +1,9 @@
 from django import forms
 from django.contrib.admin import widgets
+from django.contrib.auth.models import User
 import django.forms.widgets 
 from usuario.models import RescatePunto, Paises, EstadoFuerza, PuntosInternacion, Municipios, Usuario
+from usuarioL.models import Rol, usuarioL
 import datetime
 
 
@@ -414,4 +416,83 @@ class UsuarioForm(forms.ModelForm):
     class Meta:
         model = Usuario
         fields = '__all__'
+
+
+class UsuarioPanelCreateForm(forms.Form):
+    username = forms.CharField(max_length=150, label="Usuario")
+    first_name = forms.CharField(max_length=150, required=False, label="Nombre")
+    last_name = forms.CharField(max_length=150, required=False, label="Apellidos")
+    email = forms.EmailField(required=False, label="Correo electrónico")
+    password = forms.CharField(widget=forms.PasswordInput, label="Contraseña")
+    confirm_password = forms.CharField(widget=forms.PasswordInput, label="Confirmar contraseña")
+    oficinaR = forms.ChoiceField(choices=usuarioL.types_ORS, initial="CDMX", label="Oficina de Representación")
+    rol = forms.ModelChoiceField(
+        queryset=Rol.objects.filter(activo=True),
+        required=False,
+        empty_label="-- Sin rol asignado --",
+        label="Rol",
+    )
+    is_active = forms.BooleanField(required=False, initial=True, label="Usuario activo")
+    is_superuser = forms.BooleanField(required=False, initial=False, label="Superusuario")
+
+    def clean_username(self):
+        username = self.cleaned_data['username'].strip()
+        if User.objects.filter(username=username).exists():
+            raise forms.ValidationError("Ya existe un usuario con este nombre de usuario.")
+        return username
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password = cleaned_data.get('password')
+        confirm_password = cleaned_data.get('confirm_password')
+        if password and confirm_password and password != confirm_password:
+            self.add_error('confirm_password', "Las contraseñas no coinciden.")
+        return cleaned_data
+
+
+class UsuarioPanelEditForm(forms.Form):
+    username = forms.CharField(max_length=150, label="Usuario")
+    first_name = forms.CharField(max_length=150, required=False, label="Nombre")
+    last_name = forms.CharField(max_length=150, required=False, label="Apellidos")
+    email = forms.EmailField(required=False, label="Correo electrónico")
+    password = forms.CharField(
+        widget=forms.PasswordInput,
+        required=False,
+        label="Nueva contraseña (dejar vacío para no cambiar)",
+    )
+    confirm_password = forms.CharField(
+        widget=forms.PasswordInput,
+        required=False,
+        label="Confirmar nueva contraseña",
+    )
+    oficinaR = forms.ChoiceField(choices=usuarioL.types_ORS, label="Oficina de Representación")
+    rol = forms.ModelChoiceField(
+        queryset=Rol.objects.filter(activo=True),
+        required=False,
+        empty_label="-- Sin rol asignado --",
+        label="Rol",
+    )
+    is_active = forms.BooleanField(required=False, label="Usuario activo")
+
+    def __init__(self, *args, user_instance=None, **kwargs):
+        self.user_instance = user_instance
+        super().__init__(*args, **kwargs)
+
+    def clean_username(self):
+        username = self.cleaned_data['username'].strip()
+        qs = User.objects.filter(username=username)
+        if self.user_instance is not None:
+            qs = qs.exclude(pk=self.user_instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("Ya existe otro usuario con este nombre de usuario.")
+        return username
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password = cleaned_data.get('password')
+        confirm_password = cleaned_data.get('confirm_password')
+        if password or confirm_password:
+            if password != confirm_password:
+                self.add_error('confirm_password', "Las contraseñas no coinciden.")
+        return cleaned_data
 

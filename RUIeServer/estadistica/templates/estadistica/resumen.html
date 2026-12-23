@@ -7,6 +7,39 @@
     Estadística {% if not es_superuser and usuario.0.oficinaR %}- {{ usuario.0.oficinaR }}{% endif %}
 {% endblock navigation %}
 
+{% block styles %}
+<style>
+    @media print {
+        @page {
+            size: landscape;
+            margin: 10mm;
+        }
+        body {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            background: #ffffff !important;
+        }
+        header, nav, footer, .no-print {
+            display: none !important;
+        }
+        #resumenTotalContainer section,
+        #resumenOficinasContainer section {
+            box-shadow: none !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
+            margin-bottom: 16px !important;
+        }
+        body.print-only-single #resumenTotalContainer section,
+        body.print-only-single #resumenOficinasContainer section {
+            display: none !important;
+        }
+        body.print-only-single section.print-target {
+            display: block !important;
+        }
+    }
+</style>
+{% endblock styles %}
+
 {% block content %}
 <div class="grow w-full px-4 sm:px-8 lg:px-12 py-6">
     <div class="max-w-7xl mx-auto space-y-6">
@@ -40,7 +73,7 @@
             </div>
 
             <!-- Formulario de periodo de visualización -->
-            <div class="bg-white rounded-2xl shadow-md border border-gray-200 p-5 sm:p-6">
+            <div class="no-print bg-white rounded-2xl shadow-md border border-gray-200 p-5 sm:p-6">
                 <form id="formPeriodoRescates" data-api-url="{% url 'api_rescates_resumen' %}" data-export-url="{% url 'exportar_rescates_reincidencia' %}" class="flex flex-col sm:flex-row items-stretch sm:items-end justify-center gap-4">
                     <div class="flex flex-col">
                         <label for="fechaInicioResumen" class="text-xs font-bold text-gray-700 mb-1">Fecha de inicio:</label>
@@ -91,6 +124,15 @@
             <!-- Estado de progreso de descarga Excel -->
             <div id="descargaProgresoBox" class="hidden fixed bottom-5 right-5 z-50 max-w-sm w-full bg-white border-2 border-[#4E232E] rounded-2xl shadow-2xl p-4 text-xs sm:text-sm text-gray-800"></div>
 
+            <!-- Overlay de carga para generación de PDF -->
+            <div id="pdfLoadingOverlay" class="hidden fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div class="bg-white rounded-2xl shadow-2xl border-2 border-[#4E232E] max-w-sm w-full p-6 text-center space-y-3">
+                    <div class="inline-block w-10 h-10 border-4 border-[#4E232E] border-t-transparent rounded-full animate-spin"></div>
+                    <h3 class="text-base font-extrabold text-[#4E232E]">Generando PDF...</h3>
+                    <p id="pdfLoadingStatus" class="text-xs sm:text-sm font-semibold text-gray-600">Preparando gráficas y tablas...</p>
+                </div>
+            </div>
+
             <!-- Contenedor de Total Nacional (solo superusuario) -->
             <div id="resumenTotalContainer" class="hidden space-y-4"></div>
 
@@ -101,6 +143,7 @@
     </div>
 </div>
 
+<script src="{% static 'js/jspdf.umd.min.js' %}"></script>
 <script>
 (function () {
     const CATEGORIES = [
@@ -219,6 +262,175 @@
     }
 
     let lastOficinasData = [];
+    let lastSerieLabels = [];
+    let lastGranularidadLabel = 'Por día';
+
+    const LINE_PALETTE = [
+        '#13322B', '#611232', '#2563eb', '#d97706', '#0d9488',
+        '#7c3aed', '#dc2626', '#059669', '#db2777', '#4f46e5'
+    ];
+
+    const TIPO_PRH_COLORS = {
+        'Aeropuerto': '#2563eb',
+        'Carretero': '#13322B',
+        'Central de Autobús': '#d97706',
+        'Ferrocarril': '#611232'
+    };
+
+    let lineChartCounter = 0;
+
+    window.toggleLineSeriesHighlight = function (chartId, seriesIdx) {
+        const container = document.getElementById(chartId);
+        if (!container) return;
+
+        const targetIdx = String(seriesIdx);
+        const current = container.dataset.selectedSeries || '';
+        const next = current === targetIdx ? '' : targetIdx;
+        container.dataset.selectedSeries = next;
+
+        const svg = container.querySelector('svg');
+        const groups = container.querySelectorAll('.line-series');
+        const buttons = container.querySelectorAll('.line-legend-btn');
+
+        groups.forEach(g => {
+            const idx = g.dataset.seriesIdx;
+            const poly = g.querySelector('polyline');
+            if (!next) {
+                g.style.opacity = '1';
+                if (poly) poly.setAttribute('stroke-width', '2.2');
+            } else if (idx === next) {
+                g.style.opacity = '1';
+                if (poly) poly.setAttribute('stroke-width', '3.4');
+                if (svg) svg.appendChild(g);
+            } else {
+                g.style.opacity = '0.12';
+                if (poly) poly.setAttribute('stroke-width', '1.8');
+            }
+        });
+
+        buttons.forEach(btn => {
+            const idx = btn.dataset.seriesIdx;
+            if (!next) {
+                btn.style.opacity = '1';
+                btn.classList.remove('ring-2', 'ring-[#4E232E]', 'bg-white');
+                btn.classList.add('bg-gray-50');
+            } else if (idx === next) {
+                btn.style.opacity = '1';
+                btn.classList.remove('bg-gray-50');
+                btn.classList.add('ring-2', 'ring-[#4E232E]', 'bg-white');
+            } else {
+                btn.style.opacity = '0.4';
+                btn.classList.remove('ring-2', 'ring-[#4E232E]', 'bg-white');
+                btn.classList.add('bg-gray-50');
+            }
+        });
+    };
+
+    function buildLineChartSvg(labels, series, colorMap) {
+        if (!Array.isArray(labels) || labels.length === 0 || !Array.isArray(series) || series.length === 0) {
+            return `
+                <div class="flex items-center justify-center h-48 text-xs font-semibold text-gray-400">
+                    Sin registros de PRH en este periodo
+                </div>
+            `;
+        }
+
+        const chartId = `line-chart-${++lineChartCounter}`;
+        const width = 900;
+        const height = 270;
+        const padLeft = 46;
+        const padRight = 18;
+        const padTop = 18;
+        const padBottom = 52;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        let maxVal = 0;
+        series.forEach(s => {
+            (s.values || []).forEach(v => {
+                if (v > maxVal) maxVal = v;
+            });
+        });
+        if (maxVal === 0) maxVal = 1;
+
+        const yTicks = 4;
+        const gridLines = [];
+        for (let i = 0; i <= yTicks; i++) {
+            const val = Math.round((maxVal * i) / yTicks);
+            const y = padTop + plotH - (plotH * i) / yTicks;
+            gridLines.push(`
+                <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#e5e7eb" stroke-width="1" />
+                <text x="${padLeft - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="10" fill="#6b7280">${formatNumber(val)}</text>
+            `);
+        }
+
+        const n = labels.length;
+        const xFor = (idx) => {
+            if (n === 1) return padLeft + plotW / 2;
+            return padLeft + (plotW * idx) / (n - 1);
+        };
+        const yFor = (val) => padTop + plotH - (plotH * val) / maxVal;
+
+        const maxXLabels = 8;
+        const step = Math.max(1, Math.ceil(n / maxXLabels));
+        const xLabelsHtml = [];
+        for (let i = 0; i < n; i++) {
+            if (i % step === 0 || i === n - 1) {
+                const x = xFor(i);
+                xLabelsHtml.push(`
+                    <text x="${x.toFixed(1)}" y="${height - padBottom + 16}" text-anchor="end" font-size="9.5" fill="#4b5563"
+                          transform="rotate(-30 ${x.toFixed(1)} ${height - padBottom + 16})">${escapeHtml(labels[i])}</text>
+                `);
+            }
+        }
+
+        const showDots = n <= 35;
+        const linesHtml = series.map((s, sIdx) => {
+            const color = (colorMap && colorMap[s.label]) || LINE_PALETTE[sIdx % LINE_PALETTE.length];
+            const vals = s.values || [];
+            const pts = vals.map((v, i) => `${xFor(i).toFixed(1)},${yFor(v).toFixed(1)}`).join(' ');
+            const dots = (showDots || n === 1)
+                ? vals.map((v, i) => `
+                    <circle cx="${xFor(i).toFixed(1)}" cy="${yFor(v).toFixed(1)}" r="${n === 1 ? 4.5 : 2.8}" fill="${color}" stroke="#ffffff" stroke-width="1">
+                        <title>${escapeHtml(s.label)} | ${escapeHtml(labels[i])}: ${formatNumber(v)}</title>
+                    </circle>
+                `).join('')
+                : '';
+            return `
+                <g class="line-series cursor-pointer" data-series-idx="${sIdx}" onclick="window.toggleLineSeriesHighlight('${chartId}', ${sIdx})" style="transition: opacity 0.2s ease;">
+                    ${n > 1 ? `<polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />` : ''}
+                    ${dots}
+                </g>
+            `;
+        }).join('');
+
+        const legendHtml = series.map((s, sIdx) => {
+            const color = (colorMap && colorMap[s.label]) || LINE_PALETTE[sIdx % LINE_PALETTE.length];
+            return `
+                <button type="button" class="line-legend-btn inline-flex items-center gap-1.5 text-[11px] text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg px-2 py-1 cursor-pointer transition-all"
+                        data-series-idx="${sIdx}" onclick="window.toggleLineSeriesHighlight('${chartId}', ${sIdx})">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color:${color};"></span>
+                    <span class="font-medium truncate max-w-[160px]" title="${escapeHtml(s.label)}">${escapeHtml(s.label)}</span>
+                    <span class="font-bold text-gray-900">(${formatNumber(s.total)})</span>
+                </button>
+            `;
+        }).join('');
+
+        return `
+            <div id="${chartId}" class="w-full" data-selected-series="">
+                <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto" role="img">
+                    ${gridLines.join('')}
+                    <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="#9ca3af" stroke-width="1" />
+                    <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - padRight}" y2="${padTop + plotH}" stroke="#9ca3af" stroke-width="1" />
+                    ${xLabelsHtml.join('')}
+                    ${linesHtml}
+                </svg>
+                <div class="mt-3 flex flex-wrap gap-1.5">
+                    ${legendHtml}
+                </div>
+            </div>
+        `;
+    }
 
     window.togglePrhDetalle = function (collapseId, iconId) {
         const row = document.getElementById(collapseId);
@@ -227,6 +439,337 @@
         const isHidden = row.classList.toggle('hidden');
         if (icon) {
             icon.textContent = isHidden ? '▸' : '▾';
+        }
+    };
+
+    function svgToJpegDataUrl(svgEl, targetW, targetH) {
+        return new Promise((resolve) => {
+            if (!svgEl) return resolve(null);
+            const clone = svgEl.cloneNode(true);
+            clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            clone.setAttribute('width', String(targetW));
+            clone.setAttribute('height', String(targetH));
+
+            const svgStr = new XMLSerializer().serializeToString(clone);
+            const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const img = new Image();
+
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = targetW;
+                canvas.height = targetH;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, targetW, targetH);
+                ctx.drawImage(img, 0, 0, targetW, targetH);
+                URL.revokeObjectURL(url);
+                resolve(canvas.toDataURL('image/jpeg', 0.92));
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                resolve(null);
+            };
+            img.src = url;
+        });
+    }
+
+    function hexToRgb(hex) {
+        const clean = String(hex || '#13322B').replace('#', '');
+        const num = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
+        return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    }
+
+    function drawPdfTable(pdf, x, y, width, headers, rows, totalRow) {
+        const rowH = 7;
+        const col1W = width * 0.56;
+        const col2W = width * 0.24;
+
+        pdf.setFillColor(243, 244, 246);
+        pdf.rect(x, y, width, rowH, 'F');
+        pdf.setDrawColor(209, 213, 219);
+        pdf.rect(x, y, width, rowH, 'S');
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8);
+        pdf.setTextColor(55, 65, 81);
+        pdf.text(headers[0], x + 2, y + 4.8);
+        pdf.text(headers[1], x + col1W + col2W - 2, y + 4.8, { align: 'right' });
+        pdf.text(headers[2], x + width - 2, y + 4.8, { align: 'right' });
+        y += rowH;
+
+        rows.forEach((r, idx) => {
+            if (idx % 2 === 1) {
+                pdf.setFillColor(249, 250, 251);
+                pdf.rect(x, y, width, rowH, 'F');
+            }
+            pdf.setDrawColor(229, 231, 235);
+            pdf.line(x, y + rowH, x + width, y + rowH);
+
+            const [cr, cg, cb] = hexToRgb(r.color);
+            pdf.setFillColor(cr, cg, cb);
+            pdf.rect(x + 2, y + 2, 2.8, 2.8, 'F');
+
+            pdf.setFont('helvetica', 'normal');
+            pdf.setFontSize(8);
+            pdf.setTextColor(31, 41, 55);
+            pdf.text(String(r.label).slice(0, 28), x + 6.5, y + 4.8);
+
+            pdf.setFont('helvetica', 'bold');
+            pdf.text(formatNumber(r.val), x + col1W + col2W - 2, y + 4.8, { align: 'right' });
+
+            pdf.setFont('helvetica', 'normal');
+            pdf.setTextColor(75, 85, 99);
+            pdf.text(`${r.pct}%`, x + width - 2, y + 4.8, { align: 'right' });
+            y += rowH;
+        });
+
+        pdf.setFillColor(243, 244, 246);
+        pdf.rect(x, y, width, rowH, 'F');
+        pdf.setDrawColor(209, 213, 219);
+        pdf.rect(x, y, width, rowH, 'S');
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(8.5);
+        pdf.setTextColor(17, 24, 39);
+        pdf.text(totalRow[0], x + 2, y + 4.8);
+        pdf.text(totalRow[1], x + col1W + col2W - 2, y + 4.8, { align: 'right' });
+        pdf.text(totalRow[2], x + width - 2, y + 4.8, { align: 'right' });
+        return y + rowH;
+    }
+
+    function drawPdfLegend(pdf, x, y, maxW, series, colorMap) {
+        let cx = x;
+        let cy = y;
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.2);
+        series.forEach((s, idx) => {
+            const color = (colorMap && colorMap[s.label]) || LINE_PALETTE[idx % LINE_PALETTE.length];
+            const txt = `${String(s.label).slice(0, 26)} (${formatNumber(s.total)})`;
+            const itemW = pdf.getTextWidth(txt) + 7;
+            if (cx + itemW > x + maxW) {
+                cx = x;
+                cy += 4.8;
+            }
+            const [r, g, b] = hexToRgb(color);
+            pdf.setFillColor(r, g, b);
+            pdf.circle(cx + 1.5, cy - 1, 1.2, 'F');
+            pdf.setTextColor(55, 65, 81);
+            pdf.text(txt, cx + 4, cy);
+            cx += itemW;
+        });
+        return cy + 3;
+    }
+
+    let lastTotalData = null;
+
+    window.guardarResumenPdf = async function (sectionId, nombreOficina, btnEl) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+            alert('No se pudo cargar la librería jsPDF.');
+            return;
+        }
+
+        const fechaInicio = document.getElementById('fechaInicioResumen')?.value || '';
+        const fechaFin = document.getElementById('fechaFinResumen')?.value || '';
+
+        const itemsToExport = [];
+        if (sectionId) {
+            const el = document.getElementById(sectionId);
+            const idxMatch = sectionId.match(/^card-resumen-(\d+)$/);
+            const dataItem = idxMatch ? lastOficinasData[Number(idxMatch[1])] : lastTotalData;
+            if (el && dataItem) {
+                itemsToExport.push({ el, item: dataItem, isTotal: !idxMatch });
+            }
+        } else {
+            const totalEl = document.getElementById('card-resumen-total');
+            if (totalEl && lastTotalData) {
+                itemsToExport.push({ el: totalEl, item: lastTotalData, isTotal: true });
+            }
+            lastOficinasData.forEach((of, idx) => {
+                const el = document.getElementById(`card-resumen-${idx}`);
+                if (el) itemsToExport.push({ el, item: of, isTotal: false });
+            });
+        }
+
+        if (itemsToExport.length === 0) {
+            alert('No se encontró información para exportar.');
+            return;
+        }
+
+        const overlay = document.getElementById('pdfLoadingOverlay');
+        const statusEl = document.getElementById('pdfLoadingStatus');
+        const prevBtnHtml = btnEl ? btnEl.innerHTML : '';
+        if (btnEl) {
+            btnEl.disabled = true;
+            btnEl.innerHTML = '⏳ Generando...';
+        }
+        if (overlay) overlay.classList.remove('hidden');
+        if (statusEl) statusEl.textContent = 'Generando PDF...';
+        await new Promise(r => setTimeout(r, 40));
+
+        try {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+            const pageW = pdf.internal.pageSize.getWidth();
+            const margin = 10;
+            const usableW = pageW - margin * 2;
+
+            for (let i = 0; i < itemsToExport.length; i++) {
+                const { el, item, isTotal } = itemsToExport[i];
+                if (statusEl) {
+                    statusEl.textContent = `Procesando ${i + 1} de ${itemsToExport.length} (${item.oficina})...`;
+                }
+                await new Promise(r => setTimeout(r, 10));
+
+                if (i > 0) pdf.addPage();
+
+                const [hr, hg, hb] = isTotal ? [78, 35, 46] : [19, 50, 43];
+                const total = Number(item.total || 0);
+
+                // --- PÁGINA 1: Desglose por Concepto + Primera vez vs Reincidentes ---
+                pdf.setFillColor(hr, hg, hb);
+                pdf.rect(margin, margin, usableW, 11, 'F');
+                pdf.setFont('helvetica', 'bold');
+                pdf.setFontSize(12);
+                pdf.setTextColor(255, 255, 255);
+                pdf.text(String(item.oficina || '').toUpperCase(), margin + 4, margin + 7.2);
+                pdf.setFontSize(9);
+                pdf.text(
+                    `Periodo: ${fechaInicio} al ${fechaFin}   |   Total registros: ${formatNumber(total)}`,
+                    pageW - margin - 4,
+                    margin + 7.2,
+                    { align: 'right' }
+                );
+
+                const svgs = el.querySelectorAll('svg');
+                const pieConceptoUrl = await svgToJpegDataUrl(svgs[0], 360, 360);
+                const pieReincUrl = await svgToJpegDataUrl(svgs[1], 360, 360);
+
+                const colGap = 8;
+                const halfW = (usableW - colGap) / 2;
+                const topY = margin + 17;
+
+                // Izquierda: Desglose por Concepto
+                pdf.setFont('helvetica', 'bold');
+                pdf.setFontSize(10);
+                pdf.setTextColor(78, 35, 46);
+                pdf.text('DESGLOSE POR CONCEPTO', margin, topY);
+                if (pieConceptoUrl) {
+                    pdf.addImage(pieConceptoUrl, 'JPEG', margin, topY + 4, 46, 46, undefined, 'FAST');
+                }
+                const conceptoRows = CATEGORIES.map(c => {
+                    const val = Number(item[c.key] || 0);
+                    return {
+                        label: c.label,
+                        color: c.color,
+                        val,
+                        pct: total > 0 ? ((val / total) * 100).toFixed(1) : '0.0'
+                    };
+                });
+                drawPdfTable(
+                    pdf,
+                    margin + 49,
+                    topY + 4,
+                    halfW - 49,
+                    ['Concepto', 'Cantidad', '%'],
+                    conceptoRows,
+                    ['Total', formatNumber(total), total > 0 ? '100.0%' : '0.0%']
+                );
+
+                // Derecha: Primera vez vs Reincidentes
+                const rightX = margin + halfW + colGap;
+                pdf.setFont('helvetica', 'bold');
+                pdf.setFontSize(10);
+                pdf.setTextColor(19, 50, 43);
+                pdf.text('PRIMERA VEZ VS REINCIDENTES', rightX, topY);
+                if (pieReincUrl) {
+                    pdf.addImage(pieReincUrl, 'JPEG', rightX, topY + 4, 46, 46, undefined, 'FAST');
+                }
+                const reincRows = REINCIDENCIA_CATEGORIES.map(c => {
+                    const val = Number(item[c.key] || 0);
+                    return {
+                        label: c.label,
+                        color: c.color,
+                        val,
+                        pct: total > 0 ? ((val / total) * 100).toFixed(1) : '0.0'
+                    };
+                });
+                drawPdfTable(
+                    pdf,
+                    rightX + 49,
+                    topY + 4,
+                    halfW - 49,
+                    ['Clasificación', 'Cantidad', '%'],
+                    reincRows,
+                    ['Total', formatNumber(total), total > 0 ? '100.0%' : '0.0%']
+                );
+
+                // --- PÁGINA 2: Tendencia de Registros PRH ---
+                const hasPrh = Array.isArray(item.serie_prh) && item.serie_prh.length > 0;
+                const hasTipo = Array.isArray(item.serie_tipo_prh) && item.serie_tipo_prh.length > 0;
+                if (hasPrh || hasTipo) {
+                    pdf.addPage();
+                    pdf.setFillColor(hr, hg, hb);
+                    pdf.rect(margin, margin, usableW, 9, 'F');
+                    pdf.setFont('helvetica', 'bold');
+                    pdf.setFontSize(10);
+                    pdf.setTextColor(255, 255, 255);
+                    pdf.text(
+                        `${String(item.oficina || '').toUpperCase()} — TENDENCIA DE REGISTROS PRH`,
+                        margin + 4,
+                        margin + 6
+                    );
+                    pdf.setFontSize(8.5);
+                    pdf.text(`Agrupación: ${lastGranularidadLabel}`, pageW - margin - 4, margin + 6, { align: 'right' });
+
+                    let ly = margin + 14;
+                    const lineSvgPrh = hasPrh ? svgs[2] : null;
+                    const lineSvgTipo = hasTipo ? svgs[hasPrh ? 3 : 2] : null;
+
+                    if (hasPrh && lineSvgPrh) {
+                        pdf.setFont('helvetica', 'bold');
+                        pdf.setFontSize(9.5);
+                        pdf.setTextColor(19, 50, 43);
+                        pdf.text('POR PRH (TOP 10)', margin, ly);
+                        ly += 2;
+                        const imgPrh = await svgToJpegDataUrl(lineSvgPrh, 1350, 405);
+                        if (imgPrh) {
+                            pdf.addImage(imgPrh, 'JPEG', margin, ly, usableW, 68, undefined, 'FAST');
+                            ly += 71;
+                        }
+                        ly = drawPdfLegend(pdf, margin, ly, usableW, item.serie_prh, null) + 4;
+                    }
+
+                    if (hasTipo && lineSvgTipo) {
+                        pdf.setFont('helvetica', 'bold');
+                        pdf.setFontSize(9.5);
+                        pdf.setTextColor(78, 35, 46);
+                        pdf.text('POR TIPO DE PRH', margin, ly);
+                        ly += 2;
+                        const imgTipo = await svgToJpegDataUrl(lineSvgTipo, 1350, 405);
+                        if (imgTipo) {
+                            pdf.addImage(imgTipo, 'JPEG', margin, ly, usableW, 68, undefined, 'FAST');
+                            ly += 71;
+                        }
+                        drawPdfLegend(pdf, margin, ly, usableW, item.serie_tipo_prh, TIPO_PRH_COLORS);
+                    }
+                }
+            }
+
+            const slug = nombreOficina
+                ? String(nombreOficina).trim().replace(/\s+/g, '_')
+                : 'Rescates';
+            const filename = (fechaInicio && fechaFin)
+                ? `Resumen_${slug}_${fechaInicio}_al_${fechaFin}.pdf`
+                : `Resumen_${slug}.pdf`;
+
+            pdf.save(filename);
+        } catch (err) {
+            alert(`Error al generar el PDF: ${err.message || err}`);
+        } finally {
+            if (overlay) overlay.classList.add('hidden');
+            if (btnEl) {
+                btnEl.disabled = false;
+                btnEl.innerHTML = prevBtnHtml;
+            }
         }
     };
 
@@ -268,7 +811,10 @@
             const val = Number(item[c.key] || 0);
             const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
 
-            if (!isTotal && c.key === 'prh' && prhDetalle.length > 0) {
+            if (c.key === 'prh' && prhDetalle.length > 0) {
+                const badgeText = isTotal
+                    ? `${prhDetalle.length} ${prhDetalle.length === 1 ? 'tipo' : 'tipos'}`
+                    : `${prhDetalle.length} PRH`;
                 const subItemsHtml = prhDetalle.map(p => `
                     <li class="flex items-center justify-between gap-2 py-1 border-b border-gray-100 last:border-b-0 text-xs">
                         <span class="text-gray-700 font-medium">${escapeHtml(p.punto)}</span>
@@ -282,7 +828,7 @@
                             <span class="inline-block w-3 h-3 rounded-sm flex-shrink-0" style="background-color:${c.color};"></span>
                             <span>${escapeHtml(c.label)}</span>
                             <span class="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full bg-gray-100 text-[11px] font-bold text-[#13322B]">
-                                <span id="${iconId}">▸</span> ${prhDetalle.length} PRH
+                                <span id="${iconId}">▸</span> ${badgeText}
                             </span>
                         </td>
                         <td class="px-4 py-2.5 text-sm font-bold text-gray-900 text-right">${formatNumber(val)}</td>
@@ -332,15 +878,27 @@
         const headerBg = isTotal ? 'bg-[#4E232E] text-white' : 'bg-[#13322B] text-white';
         const borderCls = isTotal ? 'border-2 border-[#4E232E]' : 'border border-gray-200';
 
+        const sectionId = `card-resumen-${cardIdx ?? 'total'}`;
+        const pdfBtnTextCls = isTotal ? 'text-[#4E232E]' : 'text-[#13322B]';
+        const pdfOnClick = isTotal
+            ? `window.guardarResumenPdf('', 'Total_Nacional_Completo', this)`
+            : `window.guardarResumenPdf('${sectionId}', '${labelAttr}', this)`;
+
         return `
-            <section class="bg-white rounded-2xl shadow-md ${borderCls} overflow-hidden">
+            <section id="${sectionId}" class="bg-white rounded-2xl shadow-md ${borderCls} overflow-hidden">
+                <div data-pdf-block>
                 <div class="${headerBg} px-5 py-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-base sm:text-lg font-extrabold tracking-wide uppercase">
                         ${escapeHtml(item.oficina)}
                     </h2>
-                    <span class="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full">
-                        Total registros: ${formatNumber(total)}
-                    </span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="${pdfOnClick}" class="no-print inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white ${pdfBtnTextCls} hover:bg-gray-100 text-xs sm:text-sm font-bold shadow-sm transition-colors cursor-pointer">
+                            📄 Guardar PDF
+                        </button>
+                        <span class="text-xs sm:text-sm font-bold bg-white/15 px-3 py-1 rounded-full">
+                            Total registros: ${formatNumber(total)}
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Bloque 1: Desglose por Concepto -->
@@ -382,9 +940,10 @@
                         </div>
                     </div>
                 </div>
+                </div>
 
                 <!-- Bloque 2: Primera vez vs Reincidentes + Descarga Excel -->
-                <div class="p-5 bg-gray-50/50">
+                <div data-pdf-block class="p-5 bg-gray-50/50">
                     <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                         <h3 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-gray-600">
                             Primera vez vs Reincidentes
@@ -422,6 +981,31 @@
                                     </tr>
                                 </tfoot>
                             </table>
+                        </div>
+                    </div>
+                </div>
+                <!-- Bloque 3: Gráficas de línea por PRH (Top 10) y por Tipo de PRH -->
+                <div class="p-5 border-t border-gray-200 bg-white">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <h3 class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-gray-600">
+                            Tendencia de Registros PRH
+                        </h3>
+                        <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-gray-100 text-[#13322B]">
+                            Agrupación: ${escapeHtml(lastGranularidadLabel)}
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 gap-6">
+                        <div data-pdf-block class="rounded-xl border border-gray-200 p-4 bg-white">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#13322B] mb-2">
+                                Por PRH (Top 10)
+                            </h4>
+                            ${buildLineChartSvg(lastSerieLabels, item.serie_prh || [], null)}
+                        </div>
+                        <div data-pdf-block class="rounded-xl border border-gray-200 p-4 bg-white">
+                            <h4 class="text-xs font-extrabold uppercase tracking-wider text-[#4E232E] mb-2">
+                                Por Tipo de PRH
+                            </h4>
+                            ${buildLineChartSvg(lastSerieLabels, item.serie_tipo_prh || [], TIPO_PRH_COLORS)}
                         </div>
                     </div>
                 </div>
@@ -470,12 +1054,15 @@
                 }
 
                 const oficinas = data.oficinas || [];
+                lastSerieLabels = Array.isArray(data.serie_labels) ? data.serie_labels : [];
+                lastGranularidadLabel = data.granularidad_label || 'Por día';
                 if (oficinas.length === 0) {
                     vacioEl.classList.remove('hidden');
                     return;
                 }
 
                 lastOficinasData = oficinas;
+                lastTotalData = data.totales || null;
                 if (data.es_superuser && data.totales) {
                     totalContainer.innerHTML = buildCardHtml(data.totales, true, 'total');
                     totalContainer.classList.remove('hidden');

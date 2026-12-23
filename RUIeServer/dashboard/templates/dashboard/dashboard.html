@@ -206,7 +206,7 @@
                                     </div>
                                         <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
                                             <h2 class="text-sm font-bold">
-                                                Puntos de Interacción
+                                                Puntos de Internación
                                             </h2>
                                             <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
                                                 Consulta y carga la información de los puntos 
@@ -230,11 +230,11 @@
                                     </div>
                                         <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
                                             <h2 class="text-sm font-bold">
-                                                Usuarios
+                                                Usuarios Móvil
                                             </h2>
                                             <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
                                                 Consulta y administra la información 
-                                                de los usuarios del sistema.
+                                                de los usuarios de la aplicación móvil.
                                             </p>
                                                 <a href="{% url 'pagina_pruebas_usuarios' %}" class="mt-5 inline-flex items-center justify-between w-[135px] max-w-full px-4 py-3 
                                                                                     bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs 
@@ -244,6 +244,74 @@
                                                 </a>
                                         </div>
                                             <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#8fc7df]"></div>
+                                </div>
+                            </div>
+                            <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
+                                <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
+                                            min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
+                                    <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#235B4E] flex items-center justify-center">
+                                        <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" style="filter: brightness(0) invert(1);" src="{% static 'icons/INSUMOS/USUARIOS.svg' %}" alt="logo">
+                                    </div>
+                                        <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
+                                            <h2 class="text-sm font-bold">
+                                                Usuarios Panel
+                                            </h2>
+                                            <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
+                                                Crea y administra las cuentas de acceso
+                                                de los usuarios de la plataforma.
+                                            </p>
+                                                <a href="{% url 'usuarios_panel' %}" class="mt-5 inline-flex items-center justify-between w-[135px] max-w-full px-4 py-3 
+                                                                                    bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs 
+                                                                                    transition-colors duration-200">
+                                                    <span class="ml-3">Ver/Crear</span>
+                                                    <span class="text-sm">→</span>
+                                                </a>
+                                        </div>
+                                            <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#235B4E]"></div>
+                                </div>
+                            </div>
+                            <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
+                                <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
+                                            min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
+                                    <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#ff7043] flex items-center justify-center">
+                                        <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" src="{% static 'icons/INSUMOS/NACIONALIDADES.svg' %}" alt="logo">
+                                    </div>
+                                        <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
+                                            <h2 class="text-sm font-bold">
+                                                Nacionalidades
+                                            </h2>
+                                            <p class="mt-2 text-sm leading-6 leading-7 max-w-[300px]">
+                                                Consulta y carga la información de las nacionalidades.
+                                            </p>
+                                                <button type="button" onclick="abrirPopupNacionalidades()" class="mt-5 inline-flex items-center justify-between w-[135px] 
+                                                        max-w-full px-4 py-3 bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs transition-colors duration-200">
+                                                    <span class="ml-3">Ver/Cargar</span>
+                                                    <span class="text-sm">→</span>
+                                                </button>
+                                        </div>
+                                            <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#ff7043]"></div>
+                                </div>
+                            </div>
+                            <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
+                                <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
+                                            min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
+                                    <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#dfc48e] flex items-center justify-center">
+                                        <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" src="{% static 'icons/INSUMOS/Municipio.svg' %}" alt="logo">
+                                    </div>
+                                        <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
+                                            <h2 class="text-sm font-bold">
+                                                Municipios
+                                            </h2>
+                                            <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
+                                                Consulta y carga la información de los municipios.
+                                            </p>
+                                                <button type="button" onclick="abrirPopupMunicipios()" class="mt-5 inline-flex items-center justify-between w-[135px] 
+                                                        max-w-full px-4 py-3 bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs transition-colors duration-200">
+                                                        <span class="ml-3">Ver/Cargar</span>
+                                                        <span class="text-sm">→</span>
+                                                </button>
+                                        </div>
+                                            <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#dfc48e]"></div>
                                 </div>
                             </div>
                         </div>
@@ -328,58 +396,24 @@
                     <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
                         <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
                                     min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
-                            <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#ff7043] flex items-center justify-center">
-                                <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" src="{% static 'icons/INSUMOS/NACIONALIDADES.svg' %}" alt="logo">
+                            <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#D1D5DB] flex items-center justify-center">
+                                <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" src="{% static 'icons/INSUMOS/Mexicanos retornados.svg' %}" alt="logo">
                             </div>
-                                <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
-                                    <h2 class="text-sm font-bold">
-                                        Nacionalidades
-                                    </h2>
-                                    <p class="mt-2 text-sm leading-6 leading-7 max-w-[300px]">
-                                        Consulta y carga la información de las nacionalidades.
-                                    </p>
-                                        <!--<a href="#popupNacionalidades" class="mt-5 inline-flex items-center justify-between w-[135px] max-w-full px-4 py-3 
-                                                                                    bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs 
-                                                                                    transition-colors duration-200">
-                                            <span class="ml-3">Ver/Cargar</span>
-                                            <span class="text-sm">→</span>    
-                                        </a>-->
-                                        <button type="button" onclick="abrirPopupNacionalidades()" class="mt-5 inline-flex items-center justify-between w-[135px] 
-                                                max-w-full px-4 py-3 bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs transition-colors duration-200">
-                                            <span class="ml-3">Ver/Cargar</span>
-                                            <span class="text-sm">→</span>
-                                        </button>
-                                </div>
-                                    <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#ff7043]"></div>
-                        </div>
-                    </div>
-
-                    <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
-                        <div class="relative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
-                                    min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
-                            <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#dfc48e] flex items-center justify-center">
-                                <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" src="{% static 'icons/INSUMOS/Municipio.svg' %}" alt="logo">
+                            <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
+                                <h2 class="text-sm font-bold">
+                                        Mexicanos
+                                </h2>
+                                <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
+                                        Consulta la información de los mexicanos.
+                                </p>
+                                    <a href="{% url 'mexicanos' %}" class="mt-5 inline-flex items-center justify-between w-[135px] px-4 py-3 
+                                                                        bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs 
+                                                                        transition-colors duration-200">
+                                    <span class="ml-3">Ver/Cargar</span>
+                                    <span class="text-sm">→</span>
+                                    </a>
                             </div>
-                                <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
-                                    <h2 class="text-sm font-bold">
-                                        Municipios
-                                    </h2>
-                                    <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
-                                        Consulta y carga la información de los municipios.
-                                    </p>
-                                        <!--<a href="#popupMunicipios" class="mt-5 inline-flex items-center justify-between w-[135px] max-w-full px-4 py-3 
-                                                                                    bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs 
-                                                                                    transition-colors duration-200">
-                                            <span class="ml-3">Ver/Cargar</span>
-                                            <span class="text-sm">→</span>    
-                                        </a>-->
-                                        <button type="button" onclick="abrirPopupMunicipios()" class="mt-5 inline-flex items-center justify-between w-[135px] 
-                                                max-w-full px-4 py-3 bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs transition-colors duration-200">
-                                                <span class="ml-3">Ver/Cargar</span>
-                                                <span class="text-sm">→</span>
-                                        </button>
-                                </div>
-                                    <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#dfc48e]"></div>
+                            <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#D1D5DB]"></div>
                         </div>
                     </div>
                 </div>
@@ -703,31 +737,6 @@
                             <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#9BCF8F]"></div>
                         </div>
                     </div>
-                    {% if request.user.is_superuser %}
-                    <div class="relative w-full min-h-[200px] bg-gray-200/70 rounded-2xl text-black overflow-hidden">
-                        <div class="frelative z-10 flex flex-col min-[768px]:flex-row items-center justify-center 
-                                    min-[768px]:justify-start h-full px-4 sm:px-5 lg:px-7 py-6 min-[768px]:py-4 pr-8 sm:pr-9 lg:pr-10 gap-4 min-[768px]:gap-3">
-                            <div class="flex-shrink-0 w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-[#D1D5DB] flex items-center justify-center">
-                                <img class="w-14 h-14 sm:w-16 sm:h-16 object-contain" src="{% static 'icons/INSUMOS/Mexicanos retornados.svg' %}" alt="logo">
-                            </div>
-                            <div class="flex flex-col items-center min-[768px]:items-start text-center min-[768px]:text-left min-w-0 flex-1">
-                                <h2 class="text-sm font-bold">
-                                        Mexicanos
-                                </h2>
-                                <p class="mt-2 text-sm leading-6 sm:leading-7 max-w-[300px]">
-                                        Consulta la información de los mexicanos.
-                                </p>
-                                    <a href="{% url 'mexicanos' %}" class="mt-5 inline-flex items-center justify-between w-[135px] px-4 py-3 
-                                                                        bg-inm-rojo-300 hover:bg-inm-marron-100 rounded-full text-white text-xs 
-                                                                        transition-colors duration-200">
-                                    <span class="ml-3">Ver/Cargar</span>
-                                    <span class="text-sm">→</span>
-                                    </a>
-                            </div>
-                            <div class="absolute right-4 top-0 h-full w-4 md:w-6 bg-[#D1D5DB]"></div>
-                        </div>
-                    </div>
-                    {% endif %}
                 </div>  
             </center>
         </div>

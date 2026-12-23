@@ -3,8 +3,9 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import JsonResponse, HttpResponse
 from django.db.models import Count, Sum, Min, Max, Q
 from django.db import connection, transaction
-from usuarioL.models import usuarioL
-from .forms import ExcelForm, RegistroForm, RegistroNewForm, puntosIForm, RegistroCreateForm, types_ORS
+from django.contrib.auth.models import User
+from usuarioL.models import Rol, usuarioL
+from .forms import ExcelForm, RegistroForm, RegistroNewForm, puntosIForm, RegistroCreateForm, types_ORS, UsuarioPanelCreateForm, UsuarioPanelEditForm
 from usuario.models import RescatePunto, EstadoFuerza, PuntosInternacion, Municipios, Paises, Usuario, Inadmitido, RegistroMex, ConfigColumnaMex, encrypt_str_pass, decrypt_str_pass
 import openpyxl as opxl
 from openpyxl.utils import get_column_letter, column_index_from_string
@@ -1200,6 +1201,96 @@ def eliminarUsuario(request, id_usuario):
     usuario = get_object_or_404(Usuario, idUser=id_usuario)
     usuario.delete()
     return redirect('pagina_pruebas_usuarios')
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def usuarios_panel(request):
+    usuarios = User.objects.select_related('usuarioL', 'usuarioL__rol').order_by('username')
+    return render(request, 'dashboard/usuarios_panel.html', {'usuarios': usuarios})
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def agregar_usuario_panel(request):
+    if request.method == 'POST':
+        form = UsuarioPanelCreateForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=form.cleaned_data['username'],
+                    email=form.cleaned_data.get('email', ''),
+                    password=form.cleaned_data['password'],
+                    first_name=form.cleaned_data.get('first_name', ''),
+                    last_name=form.cleaned_data.get('last_name', ''),
+                    is_active=form.cleaned_data.get('is_active', True),
+                    is_superuser=form.cleaned_data.get('is_superuser', False),
+                    is_staff=form.cleaned_data.get('is_superuser', False),
+                )
+                usuarioL.objects.create(
+                    user=user,
+                    oficinaR=form.cleaned_data['oficinaR'],
+                    rol=form.cleaned_data.get('rol'),
+                )
+            messages.success(request, f"Usuario '{user.username}' creado correctamente.")
+            return redirect('usuarios_panel')
+    else:
+        form = UsuarioPanelCreateForm()
+    return render(request, 'dashboard/anadir_usuario_panel.html', {'form': form})
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+def editar_usuario_panel(request, id_usuario):
+    user = get_object_or_404(User, pk=id_usuario)
+    perfil, _ = usuarioL.objects.get_or_create(user=user, defaults={'oficinaR': 'CDMX'})
+
+    if request.method == 'POST':
+        form = UsuarioPanelEditForm(request.POST, user_instance=user)
+        if form.is_valid():
+            with transaction.atomic():
+                user.username = form.cleaned_data['username']
+                user.first_name = form.cleaned_data.get('first_name', '')
+                user.last_name = form.cleaned_data.get('last_name', '')
+                user.email = form.cleaned_data.get('email', '')
+                user.is_active = form.cleaned_data.get('is_active', True)
+                if form.cleaned_data.get('password'):
+                    user.set_password(form.cleaned_data['password'])
+                user.save()
+
+                perfil.oficinaR = form.cleaned_data['oficinaR']
+                perfil.rol = form.cleaned_data.get('rol')
+                perfil.save()
+            messages.success(request, f"Usuario '{user.username}' actualizado correctamente.")
+            return redirect('usuarios_panel')
+    else:
+        form = UsuarioPanelEditForm(
+            user_instance=user,
+            initial={
+                'username': user.username,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'email': user.email,
+                'oficinaR': perfil.oficinaR,
+                'rol': perfil.rol,
+                'is_active': user.is_active,
+            },
+        )
+    return render(request, 'dashboard/editar_usuario_panel.html', {'form': form, 'usuario_edit': user})
+
+
+@login_required
+@user_passes_test(lambda u: u.is_superuser)
+@require_POST
+def eliminar_usuario_panel(request, id_usuario):
+    user = get_object_or_404(User, pk=id_usuario)
+    if user.pk == request.user.pk:
+        messages.error(request, "No puedes eliminar tu propia cuenta de usuario.")
+        return redirect('usuarios_panel')
+    username = user.username
+    user.delete()
+    messages.success(request, f"Usuario '{username}' eliminado correctamente.")
+    return redirect('usuarios_panel')
 
 @user_passes_test(lambda u: u.is_superuser)
 def correccion_puntos(request):

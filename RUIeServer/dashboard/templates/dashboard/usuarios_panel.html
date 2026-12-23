@@ -1,0 +1,144 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block title %}Usuarios Panel{% endblock title %}
+
+{% block navigation %}
+    Administración de Usuarios Panel
+{% endblock navigation %}
+
+{% block styles %}
+<style>
+    .bdtable {
+        width: 96%;
+        margin: 0 auto 34px;
+        border: 1px solid #b4b4b4;
+        border-radius: 12px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        overflow-x: auto;
+        box-sizing: border-box;
+    }
+
+    #tablaUsuariosPanel {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    #tablaUsuariosPanel th,
+    #tablaUsuariosPanel td {
+        text-align: left;
+        padding: 12px 14px;
+        box-sizing: border-box;
+    }
+
+    #tablaUsuariosPanel tr.header {
+        background-color: #235B4E;
+        color: #ffffff;
+    }
+
+    #tablaUsuariosPanel tr:nth-child(even) {
+        background-color: #e1e1e1;
+    }
+
+    #tablaUsuariosPanel tr:nth-child(odd):not(.header) {
+        background-color: #d6c5a3;
+    }
+</style>
+{% endblock styles %}
+
+{% block content %}
+<div class="w-[96%] mx-auto mt-4 mb-4">
+    {% if messages %}
+        <div class="mb-4 space-y-2">
+            {% for message in messages %}
+                <div class="rounded-xl px-4 py-3 text-sm font-medium {% if message.tags == 'error' %}bg-red-100 text-red-800 border border-red-300{% else %}bg-green-100 text-green-800 border border-green-300{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <div class="flex flex-wrap items-center justify-between gap-3 py-2">
+        <div class="min-w-[220px] flex-1">
+            <input type="text" id="filtroUsuario" onkeyup="filtrarTabla()" placeholder="Buscar por usuario, nombre, oficina o rol..."
+                   class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-gray-700 shadow-sm outline-none transition placeholder:text-gray-400 focus:border-[#941b4c] focus:ring-2 focus:ring-[#941b4c]/20">
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="{% url 'dashboard' %}" class="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-gray-600 px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-gray-700">
+                ← Volver
+            </a>
+            <a href="{% url 'agregar_usuario_panel' %}" class="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-inm-rojo-300 px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-inm-marron-100">
+                + Agregar Usuario Panel
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="bdtable bg-inm-marron-100 mt-2">
+    <table id="tablaUsuariosPanel">
+        <thead>
+            <tr class="header">
+                <th>Usuario</th>
+                <th>Nombre completo</th>
+                <th>Correo</th>
+                <th>Oficina</th>
+                <th>Rol</th>
+                <th>Estado</th>
+                <th class="text-center">Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in usuarios %}
+                <tr>
+                    <td class="font-semibold">{{ item.username }}</td>
+                    <td>{{ item.get_full_name|default:"-" }}</td>
+                    <td>{{ item.email|default:"-" }}</td>
+                    <td>{% if item.usuarioL %}{{ item.usuarioL.oficinaR }}{% else %}-{% endif %}</td>
+                    <td>{% if item.usuarioL and item.usuarioL.rol %}{{ item.usuarioL.rol.nombre }}{% else %}Sin rol{% endif %}</td>
+                    <td>
+                        {% if item.is_active %}
+                            <span class="inline-block rounded-full bg-green-700 px-3 py-1 text-xs font-semibold text-white">Activo</span>
+                        {% else %}
+                            <span class="inline-block rounded-full bg-gray-600 px-3 py-1 text-xs font-semibold text-white">Inactivo</span>
+                        {% endif %}
+                    </td>
+                    <td class="whitespace-nowrap text-center">
+                        <div class="inline-flex items-center gap-2">
+                            <a href="{% url 'editar_usuario_panel' id_usuario=item.id %}"
+                               class="inline-flex items-center justify-center rounded-xl bg-inm-verde-200 px-3 py-2 text-xs font-semibold text-white hover:bg-inm-marron-100">
+                                Editar
+                            </a>
+                            {% if item.id != request.user.id %}
+                                <form method="post" action="{% url 'eliminar_usuario_panel' id_usuario=item.id %}"
+                                      onsubmit="return confirm('¿Seguro que deseas eliminar permanentemente al usuario {{ item.username|escapejs }}?');">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            class="inline-flex items-center justify-center rounded-xl bg-inm-rojo-300 px-3 py-2 text-xs font-semibold text-white hover:bg-inm-marron-100">
+                                        Eliminar
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center py-6 text-gray-700">No hay usuarios registrados.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<script>
+function filtrarTabla() {
+    const filtro = document.getElementById("filtroUsuario").value.toUpperCase();
+    const filas = document.querySelectorAll("#tablaUsuariosPanel tbody tr");
+    filas.forEach(fila => {
+        const texto = fila.textContent || fila.innerText;
+        fila.style.display = texto.toUpperCase().indexOf(filtro) > -1 ? "" : "none";
+    });
+}
+</script>
+{% endblock content %}

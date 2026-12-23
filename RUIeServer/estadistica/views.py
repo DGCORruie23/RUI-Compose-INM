@@ -378,6 +378,97 @@ def api_rescates_resumen(request):
             'total': int(p_row['total'] or 0),
         })
 
+    # Agrupación temporal automática para gráficas de línea según extensión del periodo
+    MESES_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+    if dias <= 45:
+        granularidad_label = 'Por día'
+    elif dias <= 180:
+        granularidad_label = 'Por semana'
+    else:
+        granularidad_label = 'Por mes'
+
+    bucket_keys = []
+    bucket_labels = []
+    fecha_str_to_bucket_idx = {}
+    bucket_key_to_idx = {}
+
+    for d in range(dias):
+        dt = fecha_inicio + timedelta(days=d)
+        f_str = dt.strftime('%d-%m-%y')
+        if dias <= 45:
+            b_key = dt.strftime('%Y-%m-%d')
+            b_label = dt.strftime('%d/%m/%y')
+        elif dias <= 180:
+            lunes = dt - timedelta(days=dt.weekday())
+            b_key = lunes.strftime('%Y-%m-%d')
+            b_label = f"Sem {lunes.strftime('%d/%m/%y')}"
+        else:
+            b_key = dt.strftime('%Y-%m')
+            b_label = f"{MESES_ES[dt.month - 1]} {dt.year}"
+
+        if b_key not in bucket_key_to_idx:
+            bucket_key_to_idx[b_key] = len(bucket_keys)
+            bucket_keys.append(b_key)
+            bucket_labels.append(b_label)
+        fecha_str_to_bucket_idx[f_str] = bucket_key_to_idx[b_key]
+
+    num_buckets = len(bucket_keys)
+
+    # Top 10 PRH por oficina (para filtrar la serie temporal por PRH)
+    top10_prh_por_oficina = {
+        of_k: [item['punto'] for item in lista[:10]]
+        for of_k, lista in prh_detalle_por_oficina.items()
+    }
+
+    # Serie temporal por PRH (Top 10 por oficina)
+    serie_prh_map = {}
+    for s_row in (
+        qs.filter(prh_q)
+        .values('oficinaRepre', 'puntoEstra', 'fecha')
+        .annotate(total=Count('idRescate'))
+    ):
+        of_k = s_row['oficinaRepre']
+        punto = (s_row['puntoEstra'] or '').strip() or 'Sin especificar'
+        if punto not in top10_prh_por_oficina.get(of_k, []):
+            continue
+        b_idx = fecha_str_to_bucket_idx.get(s_row['fecha'])
+        if b_idx is None:
+            continue
+        of_dict = serie_prh_map.setdefault(of_k, {})
+        arr = of_dict.get(punto)
+        if arr is None:
+            arr = [0] * num_buckets
+            of_dict[punto] = arr
+        arr[b_idx] += int(s_row['total'] or 0)
+
+    # Serie temporal por Tipo de PRH por oficina
+    TIPOS_PRH_DEF = [
+        ('aeropuerto', 'Aeropuerto'),
+        ('carretero', 'Carretero'),
+        ('central_autobus', 'Central de Autobús'),
+        ('ferrocarril', 'Ferrocarril'),
+    ]
+    serie_tipo_map = {}
+    for t_row in (
+        qs.filter(prh_q)
+        .values('oficinaRepre', 'fecha')
+        .annotate(
+            aeropuerto=Count('idRescate', filter=Q(aeropuerto=True)),
+            carretero=Count('idRescate', filter=Q(carretero=True)),
+            central_autobus=Count('idRescate', filter=Q(centralAutobus=True)),
+            ferrocarril=Count('idRescate', filter=Q(ferrocarril=True)),
+        )
+    ):
+        of_k = t_row['oficinaRepre']
+        b_idx = fecha_str_to_bucket_idx.get(t_row['fecha'])
+        if b_idx is None:
+            continue
+        of_tipos = serie_tipo_map.setdefault(
+            of_k, {k: [0] * num_buckets for k, _ in TIPOS_PRH_DEF}
+        )
+        for k, _ in TIPOS_PRH_DEF:
+            of_tipos[k][b_idx] += int(t_row[k] or 0)
+
     # Conteo de reincidentes por oficina usando mapa_mv_reincidencia_rescates
     reincidentes_por_oficina = {}
     oficina_sql_filter = ""
@@ -423,14 +514,11 @@ def api_rescates_resumen(request):
         qs.values('oficinaRepre')
         .annotate(
             total=Count('idRescate'),
+            prh_real=Count('idRescate', filter=prh_q),
             puestos_disposicion=Count('idRescate', filter=Q(puestosADispo=True)),
             voluntarios=Count('idRescate', filter=Q(voluntarios=True)),
             recibidos=Count('idRescate', filter=recibidos_q),
             caravana=Count('idRescate', filter=Q(vehiculoAseg=True)),
-            c_aeropuerto=Count('idRescate', filter=Q(aeropuerto=True)),
-            c_carretero=Count('idRescate', filter=Q(carretero=True)),
-            c_central=Count('idRescate', filter=Q(centralAutobus=True)),
-            c_ferrocarril=Count('idRescate', filter=Q(ferrocarril=True)),
         )
         .order_by('oficinaRepre')
     )
@@ -453,22 +541,40 @@ def api_rescates_resumen(request):
         voluntarios = row['voluntarios'] or 0
         recibidos = row['recibidos'] or 0
         caravana = row['caravana'] or 0
-        suma_prh_base = (
-            (row['c_aeropuerto'] or 0)
-            + (row['c_carretero'] or 0)
-            + (row['c_central'] or 0)
-            + (row['c_ferrocarril'] or 0)
-        )
-        prh = max(0, suma_prh_base - (recibidos + caravana))
+        prh = row['prh_real'] or 0
         otros = max(0, total - (prh + puestos + voluntarios + recibidos + caravana))
         reincidentes = min(total, reincidentes_por_oficina.get(oficina_key, 0))
         primera_vez = max(0, total - reincidentes)
+
+        of_prh_series = []
+        of_prh_dict = serie_prh_map.get(oficina_key, {})
+        for punto_nom in top10_prh_por_oficina.get(oficina_key, []):
+            vals = of_prh_dict.get(punto_nom, [0] * num_buckets)
+            of_prh_series.append({
+                'label': punto_nom,
+                'total': sum(vals),
+                'values': vals,
+            })
+
+        of_tipo_series = []
+        of_tipo_dict = serie_tipo_map.get(oficina_key, {})
+        for k, label_t in TIPOS_PRH_DEF:
+            vals = of_tipo_dict.get(k, [0] * num_buckets)
+            tot_t = sum(vals)
+            if tot_t > 0:
+                of_tipo_series.append({
+                    'label': label_t,
+                    'total': tot_t,
+                    'values': vals,
+                })
 
         oficinas_res.append({
             'oficina': oficina_key or 'Sin Oficina',
             'oficina_raw': oficina_key or '',
             'prh': prh,
             'prh_detalle': prh_detalle_por_oficina.get(oficina_key, []),
+            'serie_prh': of_prh_series,
+            'serie_tipo_prh': of_tipo_series,
             'puestos_disposicion': puestos,
             'voluntarios': voluntarios,
             'recibidos': recibidos,
@@ -491,10 +597,84 @@ def api_rescates_resumen(request):
 
     totales = None
     if request.user.is_superuser and oficinas_res:
+        prh_tipos_agg = qs.filter(prh_q).aggregate(
+            c_aeropuerto=Count('idRescate', filter=Q(aeropuerto=True)),
+            c_carretero=Count('idRescate', filter=Q(carretero=True, aeropuerto=False)),
+            c_central_autobus=Count('idRescate', filter=Q(centralAutobus=True, aeropuerto=False, carretero=False)),
+            c_ferrocarril=Count('idRescate', filter=Q(ferrocarril=True, aeropuerto=False, carretero=False, centralAutobus=False)),
+        )
+        prh_detalle_nacional = [
+            {'punto': label, 'total': int(prh_tipos_agg.get(key) or 0)}
+            for key, label in [
+                ('c_aeropuerto', 'Aeropuerto'),
+                ('c_carretero', 'Carretero'),
+                ('c_central_autobus', 'Central de Autobús'),
+                ('c_ferrocarril', 'Ferrocarril'),
+            ]
+            if (prh_tipos_agg.get(key) or 0) > 0
+        ]
+        prh_detalle_nacional.sort(key=lambda x: (-x['total'], x['punto']))
+
+        # Serie temporal nacional por PRH (Top 10 nacional)
+        top10_prh_nacional_rows = list(
+            qs.filter(prh_q)
+            .values('puntoEstra')
+            .annotate(total=Count('idRescate'))
+            .order_by('-total', 'puntoEstra')[:10]
+        )
+        top10_prh_nacional = [
+            ((r['puntoEstra'] or '').strip() or 'Sin especificar')
+            for r in top10_prh_nacional_rows
+        ]
+        serie_prh_nac_map = {p: [0] * num_buckets for p in top10_prh_nacional}
+        for s_row in (
+            qs.filter(prh_q)
+            .values('puntoEstra', 'fecha')
+            .annotate(total=Count('idRescate'))
+        ):
+            punto = (s_row['puntoEstra'] or '').strip() or 'Sin especificar'
+            if punto not in serie_prh_nac_map:
+                continue
+            b_idx = fecha_str_to_bucket_idx.get(s_row['fecha'])
+            if b_idx is not None:
+                serie_prh_nac_map[punto][b_idx] += int(s_row['total'] or 0)
+
+        serie_prh_nacional = [
+            {
+                'label': p,
+                'total': sum(serie_prh_nac_map[p]),
+                'values': serie_prh_nac_map[p],
+            }
+            for p in top10_prh_nacional
+        ]
+
+        # Serie temporal nacional por Tipo de PRH (suma de oficinas)
+        serie_tipo_nac_map = {k: [0] * num_buckets for k, _ in TIPOS_PRH_DEF}
+        for of_tipos in serie_tipo_map.values():
+            for k, _ in TIPOS_PRH_DEF:
+                vals = of_tipos.get(k)
+                if vals:
+                    for i in range(num_buckets):
+                        serie_tipo_nac_map[k][i] += vals[i]
+
+        serie_tipo_nacional = []
+        for k, label_t in TIPOS_PRH_DEF:
+            vals = serie_tipo_nac_map[k]
+            tot_t = sum(vals)
+            if tot_t > 0:
+                serie_tipo_nacional.append({
+                    'label': label_t,
+                    'total': tot_t,
+                    'values': vals,
+                })
+
         totales = {
             'oficina': 'Total Nacional',
             'oficina_raw': 'TODAS',
             'prh': tot_prh,
+            'prh_detalle': prh_detalle_nacional,
+            'serie_prh': serie_prh_nacional,
+            'serie_tipo_prh': serie_tipo_nacional,
             'puestos_disposicion': tot_puestos,
             'voluntarios': tot_voluntarios,
             'recibidos': tot_recibidos,
@@ -509,6 +689,8 @@ def api_rescates_resumen(request):
         'es_superuser': request.user.is_superuser,
         'fecha_inicio': fecha_inicio_str,
         'fecha_fin': fecha_fin_str,
+        'serie_labels': bucket_labels,
+        'granularidad_label': granularidad_label,
         'totales': totales,
         'oficinas': oficinas_res,
     })
